@@ -90,7 +90,7 @@ final class DemoSeed {
             productImageFiles.put(product.key(), fileId);
             SeedFileRegistry.attach(database, fileId, "product", productId, "image", Long.toString(sellerId),
                     createdAt.plusSeconds(60));
-            long caseId = recordReview(database, context, outcome.managerId, productId, product, createdAt);
+            long caseId = recordReview(database, outcome, sellerId, productId, product, createdAt);
             outcome.scenarios.add(new SeedOutcome.ScenarioRef("product_" + product.key(), "product", productId));
             if (caseId > 0) {
                 outcome.scenarios.add(new SeedOutcome.ScenarioRef("case_review_" + product.key(), "case", caseId));
@@ -111,7 +111,7 @@ final class DemoSeed {
                 values (?, ?, '宿舍照明', 'pending', null, null, ?)
                 """, lampId, lampSeller, now.minusSeconds(2L * 86_400));
 
-        var comments = seedComments(database, now, userIds, productIds);
+        var comments = seedComments(database, now, userIds, productIds, outcome);
         for (var comment : DemoCatalog.COMMENTS) {
             if (comment.deleted()) {
                 Long commentId = comments.byComment().get(comment);
@@ -146,27 +146,30 @@ final class DemoSeed {
         return List.copyOf(assets);
     }
 
-    private static long recordReview(SeedDatabase database, SeedContext context, long managerId, long productId,
+    private static long recordReview(SeedDatabase database, SeedOutcome outcome, long sellerId, long productId,
                                      DemoCatalog.Product product, Instant createdAt) throws SQLException {
+        long managerId = outcome.managerId;
         if ("passed".equals(product.review())) {
-            return recordAudit(database, productId, product, createdAt, managerId, "passed", null, false);
+            return recordAudit(database, outcome, sellerId, productId, product, createdAt, managerId,
+                    "passed", null, false);
         }
         if ("pending".equals(product.review())) {
-            return recordAudit(database, productId, product, createdAt,
+            return recordAudit(database, outcome, sellerId, productId, product, createdAt,
                     product.claimed() ? managerId : null, "pending", null, false);
         }
         if ("rejected".equals(product.review())) {
-            return recordAudit(database, productId, product, createdAt, managerId, "rejected",
+            return recordAudit(database, outcome, sellerId, productId, product, createdAt, managerId, "rejected",
                     product.reason(), false);
         }
         if ("withdrawn".equals(product.review())) {
-            return recordAudit(database, productId, product, createdAt, null, "withdrawn", null, true);
+            return recordAudit(database, outcome, sellerId, productId, product, createdAt, null,
+                    "withdrawn", null, true);
         }
         throw new IllegalStateException("Unsupported demo review result");
     }
 
-    private static long recordAudit(SeedDatabase database, long productId, DemoCatalog.Product product,
-                                    Instant createdAt, Long reviewerId, String status, String reason,
+    private static long recordAudit(SeedDatabase database, SeedOutcome outcome, long sellerId, long productId,
+                                    DemoCatalog.Product product, Instant createdAt, Long reviewerId, String status, String reason,
                                     boolean withdrawn) throws SQLException {
         long caseId = database.queryLong("select nextval('product_review_case_seq')");
         database.update("""
@@ -178,13 +181,29 @@ final class DemoSeed {
                 + ",\"price_cents\":" + product.priceCents() + "}";
         Long deciderId = "passed".equals(status) || "rejected".equals(status) ? reviewerId : null;
         Instant decidedAt = deciderId == null ? null : createdAt.plusSeconds(60);
-        database.update("""
+        long auditId = database.insert("""
                 insert into product_audit (product_id, sequence_no, case_id, status, submitted_at,
                     decided_by_admin_id, decided_at, decision_reason, reviewed_content,
                     reviewed_banned_item_ids, withdrawn_at)
                 values (?, 1, ?, ?, ?, ?, ?, ?, ?::jsonb, '[]'::jsonb, ?)
+                returning audit_id
                 """, productId, caseId, status, createdAt, deciderId, decidedAt, reason, reviewed,
                 withdrawn ? createdAt.plusSeconds(60) : null);
+        if ("mountain_bike".equals(product.key()) || "camera_rejected".equals(product.key())) {
+            var params = new LinkedHashMap<String, String>();
+            params.put("product_id", Long.toString(productId));
+            params.put("decision", status);
+            if (reason != null) {
+                params.put("reason", reason);
+            }
+            SeedNotifications.insert(database, outcome, sellerId, "product_audit.decision:" + auditId,
+                    "product_audit." + status, null, "product_audit", auditId, "product_audit.decision",
+                    params, decidedAt, "passed".equals(status));
+        }
+        if ("lamp_pending".equals(product.key())) {
+            SeedNotifications.management(database, outcome, caseId, "opened", "opened",
+                    Map.of("occurrence", "opened"), createdAt, false);
+        }
         return caseId;
     }
 
@@ -192,7 +211,8 @@ final class DemoSeed {
     }
 
     private static SeededComments seedComments(SeedDatabase database, Instant now, Map<String, Long> users,
-                                               Map<String, Long> productIds) throws SQLException {
+                                               Map<String, Long> productIds, SeedOutcome outcome) throws SQLException {
+        Map<String, Long> commentAuthors = new LinkedHashMap<>();
         Map<String, Long> commentIds = new LinkedHashMap<>();
         Map<DemoCatalog.Comment, Long> commentIdsByDefinition = new LinkedHashMap<>();
         Map<String, Integer> localCounts = new LinkedHashMap<>();
@@ -208,7 +228,18 @@ final class DemoSeed {
                     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     returning comment_id
                     """, productId, authorId, parentId, comment.body(), createdAt, null, null, null, null, null);
-            commentIds.put(comment.product() + "#" + local, commentId);
+            String key = comment.product() + "#" + local;
+            commentIds.put(key, commentId);
+            commentAuthors.put(key, authorId);
+            if (!comment.deleted()) {
+                boolean reply = parentId != null;
+                long recipient = reply ? commentAuthors.get(comment.replyTo()) : users.get(DemoCatalog.PRODUCTS
+                        .stream().filter(product -> product.key().equals(comment.product()))
+                        .findFirst().orElseThrow().seller());
+                String event = reply ? "product_comment.replied" : "product_comment.created";
+                SeedNotifications.insert(database, outcome, recipient, event + ":" + commentId,
+                        event, null, "product", productId, event, Map.of(), createdAt, false);
+            }
             commentIdsByDefinition.put(comment, commentId);
         }
         return new SeededComments(Map.copyOf(commentIds), Map.copyOf(commentIdsByDefinition));
@@ -291,6 +322,11 @@ final class DemoSeed {
                 insert into case_appeal_eligibility (case_id, account_id, appeal_deadline_at, basis_ref, created_at)
                 values (?, ?, ?, ?, ?)
                 """, caseId, authorId, decidedAt.plusSeconds(appealWindow), basisRef, decidedAt);
+        SeedNotifications.caseNotice(database, outcome, authorId, caseId, enforcementId + ":removed",
+                "case.content_removed", "case.decision", "评论含贬损性内容，经举报核查后移除", decidedAt, false);
+        String occurrence = "action:" + statementActionId;
+        SeedNotifications.management(database, outcome, caseId, "statement", occurrence,
+                Map.of("occurrence", occurrence, "message_id", Long.toString(statementMessageId)), statementAt, true);
         outcome.scenarios.add(new SeedOutcome.ScenarioRef("report_" + comment.product() + "_comment",
                 "report_case", caseId));
         outcome.scenarios.add(new SeedOutcome.ScenarioRef("case_" + comment.product() + "_comment",
@@ -371,7 +407,7 @@ final class DemoSeed {
                 createFrozenTradeCase(database, now, tradeId, sellerId, buyerId, trade, outcome);
             }
             createTradeHistory(database, trade, tradeId, buyerId, sellerId, agreementId, requestedAt,
-                    respondedAt, endedAt);
+                    respondedAt, endedAt, outcome);
             database.update("""
                     insert into trade_read_progress (trade_conversation_id, account_id, last_read_seq, last_read_at)
                     select ?, ?, seq_head, created_at from trade_conversation where trade_conversation_id = ?
@@ -491,12 +527,21 @@ final class DemoSeed {
 
     private static void createTradeHistory(SeedDatabase database, DemoCatalog.Trade trade, long tradeId,
                                            long buyerId, long sellerId, Long agreementId, Instant requestedAt,
-                                           Instant respondedAt, Instant endedAt) throws SQLException {
-        transition(database, tradeId, "request.create", null, "pending_acceptance", "buyer", buyerId,
-                requestedAt, null, null);
+                                           Instant respondedAt, Instant endedAt, SeedOutcome outcome) throws SQLException {
+        UUID requestedEvent = transition(database, tradeId, "request.create", null, "pending_acceptance",
+                "buyer", buyerId, requestedAt, null, null);
+        boolean sample = "trade_airfryer".equals(trade.key());
+        if (sample) {
+            SeedNotifications.trade(database, outcome, sellerId, tradeId, "trade.request_created",
+                    requestedEvent, requestedAt, true);
+        }
         if (respondedAt != null) {
-            transition(database, tradeId, "request.accept", "pending_acceptance", "in_progress", "seller",
-                    sellerId, respondedAt, null, null);
+            UUID acceptedEvent = transition(database, tradeId, "request.accept", "pending_acceptance", "in_progress",
+                    "seller", sellerId, respondedAt, null, null);
+            if (sample) {
+                SeedNotifications.trade(database, outcome, buyerId, tradeId, "trade.request_accepted",
+                        acceptedEvent, respondedAt, false);
+            }
         }
         if (agreementId != null) {
             transition(database, tradeId, "agreement.propose", "in_progress", "in_progress", "seller", sellerId,
@@ -515,16 +560,18 @@ final class DemoSeed {
         }
     }
 
-    private static void transition(SeedDatabase database, long tradeId, String action, String from, String to,
+    private static UUID transition(SeedDatabase database, long tradeId, String action, String from, String to,
                                    String actorKind, Long actorId, Instant at, Long agreementId, Long caseId)
             throws SQLException {
+        UUID eventId = UUID.randomUUID();
         database.update("""
                 insert into trade_state_history (trade_id, action, from_status, to_status, from_phase, to_phase,
                     actor_kind, actor_id, reason, basis_ref, case_id, agreement_id, agreement_decision_id,
                     confirmation_id, cancellation_id, cancellation_decision_id, dispute_id,
                     dispute_resolution_confirmation_id, business_event_id, created_at)
                 values (?, ?, ?, ?, null, null, ?, ?, null, null, ?, ?, null, null, null, null, null, null, ?, ?)
-                """, tradeId, action, from, to, actorKind, actorId, caseId, agreementId, UUID.randomUUID(), at);
+                """, tradeId, action, from, to, actorKind, actorId, caseId, agreementId, eventId, at);
+        return eventId;
     }
 
     private static void seedReportCase(SeedContext context, SeedDatabase database, Instant now,
@@ -636,13 +683,10 @@ final class DemoSeed {
                 insert into case_appeal_eligibility (case_id, account_id, appeal_deadline_at, basis_ref, created_at)
                 values (?, ?, ?, ?, ?)
                 """, caseId, sellerId, decidedAt.plusSeconds(appealWindow), basisRef, decidedAt);
-        database.update("""
-                insert into notification (recipient_account_id, intent_key, event_type, source_type, source_id,
-                    template_key, template_version, display_params, occurred_at, created_at, read_at)
-                values (?, ?, 'case.result_published', 'case', ?, 'case.result', '1',
-                    ?::jsonb, ?, ?, null)
-                """, reporterId, "case:" + caseId + ":result_published", caseId,
-                "{\"case_id\":\"" + caseId + "\"}", decidedAt, decidedAt);
+        SeedNotifications.caseNotice(database, outcome, reporterId, caseId, "result_published",
+                "case.result_published", "case.result", null, decidedAt, false);
+        SeedNotifications.caseNotice(database, outcome, sellerId, caseId, "demo-hide-product:affected",
+                "case.decided", "case.decision", "存在电池鼓包安全隐患，已停止公开访问", decidedAt, false);
         outcome.scenarios.add(new SeedOutcome.ScenarioRef("powerbank_seller_appeal", "case_conversation",
                 sellerConversationId));
         outcome.scenarios.add(new SeedOutcome.ScenarioRef("report_powerbank", "report_case", caseId));

@@ -2,6 +2,7 @@ package io.github.iy88.project1.maintenance;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /** IDs and mode-specific pools produced by one seed transaction. */
 final class SeedOutcome {
@@ -16,6 +17,12 @@ final class SeedOutcome {
     final List<String> searchTerms = new ArrayList<>();
     final List<SeedFiles.UploadedFile> uploadedFiles = new ArrayList<>();
     final List<ScenarioRef> scenarios = new ArrayList<>();
+
+    final List<NotificationRef> notifications = new ArrayList<>();
+
+    record NotificationRef(long id, long recipientId, String intentKey, String eventType, UUID businessEventId,
+                           String sourceType, long sourceId, String templateKey, String displayParams, boolean read) {
+    }
 
     record AccountRef(long id, String alias, String email, String displayName, String role) {
     }

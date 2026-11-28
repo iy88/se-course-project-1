@@ -142,6 +142,27 @@ final class SeedValidation {
                 throw new IllegalStateException("Seeded scenario is not complete: " + scenario.key());
             }
         }
+        validateNotifications(database, outcome);
         files.verifySamples(outcome.uploadedFiles, 3);
+    }
+
+    private static void validateNotifications(SeedDatabase database, SeedOutcome outcome) throws SQLException {
+        if (database.queryLong("select count(*) from notification") != outcome.notifications.size()) {
+            throw new IllegalStateException("Notification count does not match the seed outcome");
+        }
+        for (var notice : outcome.notifications) {
+            long matches = database.queryLong("""
+                    select count(*) from notification
+                     where notification_id = ? and recipient_account_id = ? and intent_key = ?
+                       and event_type = ? and business_event_id is not distinct from ?::uuid
+                       and source_type = ? and source_id = ? and template_key = ? and template_version = '1'
+                       and display_params = ?::jsonb and (read_at is not null) = ?
+                    """, notice.id(), notice.recipientId(), notice.intentKey(), notice.eventType(),
+                    notice.businessEventId(), notice.sourceType(), notice.sourceId(), notice.templateKey(),
+                    notice.displayParams(), notice.read());
+            if (matches != 1) {
+                throw new IllegalStateException("Seeded notification is incomplete: " + notice.intentKey());
+            }
+        }
     }
 }

@@ -66,7 +66,8 @@ final class SeedRunner {
                     + " browse=" + outcome.browseProductIds.size()
                     + " trades=" + outcome.tradePairs.size()
                     + " chats=" + outcome.conversationIds.size()
-                    + " files=" + outcome.uploadedFiles.size());
+                    + " files=" + outcome.uploadedFiles.size()
+                    + " notifications=" + outcome.notifications.size());
             System.out.println("Manifest (0600, complete=true): " + context.manifestPath().toAbsolutePath());
             System.out.println("Credentials are written only to the manifest; no password or key was logged.");
         }
