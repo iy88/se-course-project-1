@@ -1,6 +1,6 @@
 <!--
-Version: 0.1.68
-Version-Datetime: 2026-11-28T23:10:43+08:00
+Version: 0.1.69
+Version-Datetime: 2026-11-29T00:05:40+08:00
 -->
 
 # 校园二手交易与物品流转平台
@@ -19,12 +19,12 @@ Version-Datetime: 2026-11-28T23:10:43+08:00
 本批演示账号使用同一个登录密码。
 
 ```text
-cIgKKqpp_NVvarTTo0uAM5cUYKYqAsDN
+Al-ZVezS20fyptTTlYzmSW5VcOGT0KT3
 ```
 
 | 登录入口 | 测试角色 | 显示名称 | 登录邮箱 |
 |---|---|---|---|
-| 管理端 | 测试管理员 | 管理员 | `seed-demo-0394b5bbeafe-manager@example.test` |
+| 管理端 | 测试管理员 | 管理员 | `seed-demo-61a6dcf523c7-manager@example.test` |
 | 用户端 | 卖家 | 计科23级·陈子航 | `demo-seller@example.test` |
 | 用户端 | 卖家 2 | 建筑20级·罗文博 | `demo-seller2@example.test` |
 | 用户端 | 卖家 3 | 生物23级·吴桐 | `demo-seller3@example.test` |
