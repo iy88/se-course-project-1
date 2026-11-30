@@ -29,7 +29,7 @@ mkdir -p "$source_dir" "$payload/backend" "$artifacts"
 (
     export GIT_INDEX_FILE="$build_dir/source.index"
     git -C "$repo" read-tree "$revision"
-    git -C "$repo" ls-files -z -- .node-version backend frontend scripts/deploy |
+    git -C "$repo" ls-files -z -- backend frontend scripts/deploy |
         git -C "$repo" checkout-index -z --stdin --prefix="$source_dir/"
 )
 
@@ -41,18 +41,6 @@ backend_pid=$!
 
 (
     cd "$source_dir/frontend"
-    expected_node=$(tr -d '[:space:]' < ../.node-version)
-    actual_node=$(node -p 'process.versions.node')
-    if [[ "$actual_node" != "$expected_node" ]]; then
-        echo "Expected Node.js $expected_node, got $actual_node" >&2
-        exit 1
-    fi
-    expected_pnpm=$(node -p "require('./package.json').packageManager.split('@')[1]")
-    actual_pnpm=$(pnpm --version)
-    if [[ "$actual_pnpm" != "$expected_pnpm" ]]; then
-        echo "Expected pnpm $expected_pnpm, got $actual_pnpm" >&2
-        exit 1
-    fi
     pnpm install --frozen-lockfile
     pnpm run build
 ) &

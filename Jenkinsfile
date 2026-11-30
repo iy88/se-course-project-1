@@ -1,3 +1,17 @@
+def sendBuildNotification() {
+    // Notification errors must not hide the original deployment result.
+    catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE', catchInterruptions: false) {
+        timeout(time: 2, unit: 'MINUTES') {
+            emailext(
+                to: '$DEFAULT_RECIPIENTS',
+                subject: '$DEFAULT_SUBJECT',
+                body: '$DEFAULT_CONTENT',
+                attachLog: false
+            )
+        }
+    }
+}
+
 pipeline {
     agent any
 
@@ -71,6 +85,25 @@ pipeline {
                     sh 'bash scripts/deploy/upload-release.sh "release-artifacts/${RELEASE_REVISION}-${BUILD_NUMBER}"'
                 }
             }
+        }
+    }
+
+    post {
+        failure {
+            echo 'Pipeline failed; check the first failed stage. If activation had started, also check the rollback result.'
+            script {
+                sendBuildNotification()
+            }
+        }
+
+        fixed {
+            script {
+                sendBuildNotification()
+            }
+        }
+
+        always {
+            echo "Build result: ${currentBuild.currentResult}"
         }
     }
 }
