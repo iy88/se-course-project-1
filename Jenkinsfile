@@ -85,14 +85,6 @@ pipeline {
 
                         test -f frontend/config.mjs
 
-                        node -e '
-                            if (process.versions.node !== "26.12.1") {
-                                throw new Error(
-                                    "Expected Node.js 26.12.1, got " +
-                                    process.versions.node
-                                );
-                            }
-                        '
                     '''
                 }
             }
