@@ -13,7 +13,7 @@ test.describe("user authentication", () => {
     await entryContext;
 
     await page.getByLabel("邮箱").fill("buyer@campus.test");
-    await page.getByLabel("密码").fill("CampusPass123!");
+    await page.getByLabel("密码", { exact: true }).fill("CampusPass123!");
     const loginRequest = waitForPost(page, "/account/session");
     await page.getByRole("button", { name: "登录", exact: true }).click();
     const posted = await loginRequest;
@@ -41,7 +41,7 @@ test.describe("user authentication", () => {
     await entryContext;
 
     await page.getByLabel("邮箱").fill("buyer@campus.test");
-    await page.getByLabel("密码").fill("wrong-password");
+    await page.getByLabel("密码", { exact: true }).fill("wrong-password");
     const loginRequest = waitForPost(page, "/account/session");
     await page.getByRole("button", { name: "登录", exact: true }).click();
     const posted = await loginRequest;

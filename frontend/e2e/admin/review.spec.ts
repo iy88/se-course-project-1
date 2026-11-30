@@ -23,7 +23,7 @@ test.describe("administration permissions and review", () => {
     await expect(page.getByRole("heading", { name: "管理员登录" })).toBeVisible();
 
     await page.getByLabel("邮箱").fill("admin@campus.test");
-    await page.getByLabel("密码").fill("AdminPass123!");
+    await page.getByLabel("密码", { exact: true }).fill("AdminPass123!");
     const loginRequest = waitForPost(page, "/account/session");
     await page.getByRole("button", { name: "登录管理端" }).click();
     const login = await loginRequest;

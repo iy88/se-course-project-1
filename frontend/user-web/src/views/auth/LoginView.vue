@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PasswordInput from "../../../../shared/PasswordInput.vue";
 import AuthLayout from "../../../../shared/AuthLayout.vue";
 import UiIcon from "../../../../shared/UiIcon.vue";
 import { onMounted, ref } from "vue";
@@ -81,12 +82,11 @@ async function submit(): Promise<void> {
           <label class="field__label" for="login-password">密码</label>
           <RouterLink to="/reset-password">忘记密码</RouterLink>
         </div>
-        <input
+        <PasswordInput
           id="login-password"
           placeholder="请输入密码"
           v-model="password"
-          class="input"
-          type="password"
+          visibility-label="显示密码"
           name="password"
           autocomplete="current-password"
           required

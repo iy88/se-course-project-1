@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PasswordInput from "../../../../shared/PasswordInput.vue";
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { requestEmailVerification, resetPassword } from "../../api/account";
@@ -118,11 +119,10 @@ async function submit(): Promise<void> {
 
       <div class="field">
         <label class="field__label" for="reset-password">新密码</label>
-        <input
+        <PasswordInput
           id="reset-password"
           v-model="password"
-          class="input"
-          type="password"
+          visibility-label="显示新密码"
           autocomplete="new-password"
           :minlength="entryLimits?.password_min_length ?? 10"
           required
@@ -132,11 +132,10 @@ async function submit(): Promise<void> {
 
       <div class="field">
         <label class="field__label" for="reset-password-confirmation">确认新密码</label>
-        <input
+        <PasswordInput
           id="reset-password-confirmation"
           v-model="passwordConfirmation"
-          class="input"
-          type="password"
+          visibility-label="显示确认新密码"
           autocomplete="new-password"
           :aria-invalid="passwordsDiffer || undefined"
           :aria-describedby="passwordsDiffer ? 'reset-password-confirmation-error' : undefined"
