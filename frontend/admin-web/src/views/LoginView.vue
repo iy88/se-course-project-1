@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /* Administrator sign-in. The identity endpoint is shared with the user app. */
+import PasswordInput from "../../../shared/PasswordInput.vue";
 import { ref } from "vue";
 import AuthLayout from "../../../shared/AuthLayout.vue";
 import UiIcon from "../../../shared/UiIcon.vue";
@@ -61,12 +62,11 @@ async function submit(): Promise<void> {
       </div>
       <div class="field">
         <label class="field__label" for="admin-password">密码</label>
-        <input
+        <PasswordInput
           id="admin-password"
           placeholder="请输入密码"
           v-model="password"
-          class="input"
-          type="password"
+          visibility-label="显示密码"
           name="password"
           autocomplete="current-password"
           required

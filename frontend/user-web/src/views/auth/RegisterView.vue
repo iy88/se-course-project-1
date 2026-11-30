@@ -4,6 +4,7 @@
  * returned verification id. The code sent to the mailbox is never displayed by
  * the application; the development fixture accepts any six characters.
  */
+import PasswordInput from "../../../../shared/PasswordInput.vue";
 import AuthLayout from "../../../../shared/AuthLayout.vue";
 import UiIcon from "../../../../shared/UiIcon.vue";
 import { computed, onMounted, ref } from "vue";
@@ -19,6 +20,11 @@ const router = useRouter();
 const email = ref("");
 const displayName = ref("");
 const password = ref("");
+const passwordConfirmation = ref("");
+const confirmationChecked = ref(false);
+const passwordsDiffer = computed(
+  () => confirmationChecked.value && passwordConfirmation.value !== password.value,
+);
 const code = ref("");
 const ticket = ref<EmailVerificationTicket | null>(null);
 const sending = ref(false);
@@ -33,6 +39,7 @@ const canSubmit = computed(
     ticket.value !== null &&
     code.value.trim().length > 0 &&
     password.value.length > 0 &&
+    passwordConfirmation.value.length > 0 &&
     displayName.value.trim().length > 0,
 );
 
@@ -62,6 +69,8 @@ async function sendCode(): Promise<void> {
 async function submit(): Promise<void> {
   if (!canSubmit.value || !ticket.value) return;
   error.value = null;
+  confirmationChecked.value = true;
+  if (passwordsDiffer.value) return;
   submitting.value = true;
   try {
     const created = await register(
@@ -152,18 +161,40 @@ async function submit(): Promise<void> {
 
       <div class="field">
         <label class="field__label" for="reg-password">密码</label>
-        <input
+        <PasswordInput
           id="reg-password"
           placeholder="请设置密码"
           v-model="password"
-          class="input"
-          type="password"
+          visibility-label="显示密码"
           autocomplete="new-password"
           :minlength="entryLimits?.password_min_length ?? 10"
           :maxlength="entryLimits?.password_max_length ?? 128"
           required
         />
         <span class="field__hint">{{ passwordRuleText(entryLimits) }}</span>
+      </div>
+
+      <div class="field">
+        <label class="field__label" for="reg-password-confirmation">确认密码</label>
+        <PasswordInput
+          id="reg-password-confirmation"
+          v-model="passwordConfirmation"
+          placeholder="请再次输入密码"
+          visibility-label="显示确认密码"
+          autocomplete="new-password"
+          :maxlength="entryLimits?.password_max_length ?? 128"
+          :aria-invalid="passwordsDiffer || undefined"
+          :aria-describedby="passwordsDiffer ? 'reg-password-confirmation-error' : undefined"
+          required
+        />
+        <p
+          v-if="passwordsDiffer"
+          id="reg-password-confirmation-error"
+          class="field__error"
+          role="alert"
+        >
+          两次输入的密码不一致。
+        </p>
       </div>
 
       <p v-if="notice" class="banner banner--info">{{ notice }}</p>
