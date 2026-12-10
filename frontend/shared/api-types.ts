@@ -899,6 +899,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/sellers/{account_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * 查看卖家主页
+     * @description Existing catalog login scope. Visible products sorted by creation time and numeric ID descending.
+     */
+    get: operations["getSellerProfile"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/management/users": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * 管理端用户列表
+     * @description Numeric account ID ascending.
+     */
+    get: operations["listManagementUsers"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/management/users/{account_id}/ban-cases": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * 管理端指定用户的封禁事项
+     * @description Only cases visible in the existing case-detail management scope, by applied time and numeric ban ID descending.
+     */
+    get: operations["listManagementUserBanCases"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1948,6 +2008,87 @@ export interface components {
     CasePublishRequest: {
       public_summary: string;
       public_reason: string;
+    };
+    SellerIdentity: {
+      id: string;
+      display_name: string;
+      avatar_url: string | null;
+    };
+    SellerRatingStats: {
+      completed_sale_count: number;
+      effective_rating_count: number;
+      /** @description Half-up to two decimals; null when not rated. */
+      average_rating: number | null;
+      /** @description Most recently completed sale with an effective buyer rating. */
+      latest_rating: number | null;
+    };
+    SellerBanFlags: {
+      is_banned: boolean;
+      has_ban_history: boolean;
+    };
+    SellerProfileProduct: {
+      id: string;
+      title: string;
+      price_cents: number;
+      thumbnail: {
+        file_id: string;
+        url: string;
+        /** Format: date-time */
+        expires_at: string;
+      } | null;
+      categories: {
+        id: string;
+        name: string;
+      }[];
+      seller: components["schemas"]["SellerIdentity"];
+      /** Format: date-time */
+      created_at: string;
+    };
+    SellerProfileProductPage: {
+      items: components["schemas"]["SellerProfileProduct"][];
+      page: number;
+      page_size: number;
+      total: number;
+    };
+    SellerProfile: {
+      seller: components["schemas"]["SellerIdentity"];
+      stats: components["schemas"]["SellerRatingStats"];
+      ban: components["schemas"]["SellerBanFlags"];
+      products: components["schemas"]["SellerProfileProductPage"];
+      /** Format: date-time */
+      as_of: string;
+    };
+    ManagementUserRow: {
+      account_id: string;
+      display_name: string;
+      avatar_url: string | null;
+      is_banned: boolean;
+    };
+    ManagementUserPage: {
+      items: components["schemas"]["ManagementUserRow"][];
+      page: number;
+      page_size: number;
+      total: number;
+      /** Format: date-time */
+      as_of: string;
+    };
+    ManagementUserBanCaseRow: {
+      ban_id: string;
+      case_id: string;
+      /** @enum {string} */
+      status: "active" | "released";
+      /** Format: date-time */
+      applied_at: string;
+      /** Format: date-time */
+      released_at: string | null;
+    };
+    ManagementUserBanCasePage: {
+      items: components["schemas"]["ManagementUserBanCaseRow"][];
+      page: number;
+      page_size: number;
+      total: number;
+      /** Format: date-time */
+      as_of: string;
     };
   };
   responses: never;
@@ -5570,6 +5711,202 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ErrorEnvelope"];
+        };
+      };
+    };
+  };
+  getSellerProfile: {
+    parameters: {
+      query?: {
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        account_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "Cache-Control"?: "no-store";
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SellerProfile"];
+        };
+      };
+      /** @description AUTHENTICATION_REQUIRED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description RESOURCE_NOT_VISIBLE */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description INPUT_INVALID */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description QUERY_DEPENDENCY_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  listManagementUsers: {
+    parameters: {
+      query?: {
+        /** @description Trimmed exact numeric account ID or literal case-insensitive display-name substring. */
+        keyword?: string;
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "Cache-Control"?: "no-store";
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ManagementUserPage"];
+        };
+      };
+      /** @description AUTHENTICATION_REQUIRED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description ACTION_NOT_ALLOWED */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description INPUT_INVALID */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description QUERY_DEPENDENCY_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  listManagementUserBanCases: {
+    parameters: {
+      query?: {
+        status?: "all" | "active" | "released";
+        page?: number;
+        page_size?: number;
+      };
+      header?: never;
+      path: {
+        account_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "Cache-Control"?: "no-store";
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ManagementUserBanCasePage"];
+        };
+      };
+      /** @description AUTHENTICATION_REQUIRED */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description ACTION_NOT_ALLOWED */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description RESOURCE_NOT_VISIBLE */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description INPUT_INVALID */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+      /** @description QUERY_DEPENDENCY_UNAVAILABLE */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
         };
       };
     };
