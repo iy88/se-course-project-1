@@ -1646,6 +1646,13 @@ export interface components {
       current_state?: string | null;
       /**
        * Format: date-time
+       * @description Management viewpoint only: when this account ban took effect.
+       */
+      applied_at?: string | null;
+      /** @description Management viewpoint only: the account that originally authorized this account ban; not the worker or the person who manually lifted it. */
+      authorizer_account_id?: string | null;
+      /**
+       * Format: date-time
        * @description Management viewpoint only: scheduled expiry, null for permanent.
        */
       expires_at?: string | null;

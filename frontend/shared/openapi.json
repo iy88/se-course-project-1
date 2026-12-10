@@ -7941,6 +7941,16 @@
           "current_state": {
             "type": ["string", "null"]
           },
+          "applied_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Management viewpoint only: when this account ban took effect."
+          },
+          "authorizer_account_id": {
+            "type": ["string", "null"],
+            "pattern": "^[1-9][0-9]*$",
+            "description": "Management viewpoint only: the account that originally authorized this account ban; not the worker or the person who manually lifted it."
+          },
           "expires_at": {
             "type": ["string", "null"],
             "format": "date-time",
