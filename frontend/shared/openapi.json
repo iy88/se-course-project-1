@@ -7942,31 +7942,18 @@
             "type": ["string", "null"]
           },
           "expires_at": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "format": "date-time",
             "description": "Management viewpoint only: scheduled expiry, null for permanent."
           },
           "lifted_at": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "format": "date-time",
             "description": "Management viewpoint only: committed lift time."
           },
           "release_trigger": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "manual",
-              "expiry",
-              null
-            ],
+            "type": ["string", "null"],
+            "enum": ["manual", "expiry", null],
             "description": "Management viewpoint only: null for unknown legacy origin or if not lifted."
           },
           "can_lift": {
@@ -8695,10 +8682,7 @@
                   "pattern": "^[1-9][0-9]*$"
                 },
                 "duration_days": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
+                  "type": ["integer", "null"],
                   "minimum": 1,
                   "maximum": 2147483647,
                   "description": "Only restrict_account accepts a non-null duration in multiples of 86400 seconds. Absent/null is permanent; resulting UTC date must be at most year 9999."
@@ -8772,10 +8756,7 @@
                   "type": "string"
                 },
                 "duration_days": {
-                  "type": [
-                    "integer",
-                    "null"
-                  ],
+                  "type": ["integer", "null"],
                   "minimum": 1,
                   "maximum": 2147483647,
                   "description": "Only restrict_account accepts a non-null duration in multiples of 86400 seconds. Absent/null is permanent; resulting UTC date must be at most year 9999."
