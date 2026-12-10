@@ -5787,11 +5787,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "all",
-                "active",
-                "released"
-              ],
+              "enum": ["all", "active", "released"],
               "default": "all"
             }
           },
@@ -9082,11 +9078,7 @@
       },
       "SellerIdentity": {
         "type": "object",
-        "required": [
-          "id",
-          "display_name",
-          "avatar_url"
-        ],
+        "required": ["id", "display_name", "avatar_url"],
         "properties": {
           "id": {
             "type": "string",
@@ -9096,10 +9088,7 @@
             "type": "string"
           },
           "avatar_url": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         }
       },
@@ -9123,19 +9112,13 @@
             "maximum": 9007199254740991
           },
           "average_rating": {
-            "type": [
-              "number",
-              "null"
-            ],
+            "type": ["number", "null"],
             "minimum": 1,
             "maximum": 5,
             "description": "Half-up to two decimals; null when not rated."
           },
           "latest_rating": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "minimum": 1,
             "maximum": 5,
             "description": "Most recently completed sale with an effective buyer rating."
@@ -9144,10 +9127,7 @@
       },
       "SellerBanFlags": {
         "type": "object",
-        "required": [
-          "is_banned",
-          "has_ban_history"
-        ],
+        "required": ["is_banned", "has_ban_history"],
         "properties": {
           "is_banned": {
             "type": "boolean"
@@ -9185,11 +9165,7 @@
             "oneOf": [
               {
                 "type": "object",
-                "required": [
-                  "file_id",
-                  "url",
-                  "expires_at"
-                ],
+                "required": ["file_id", "url", "expires_at"],
                 "properties": {
                   "file_id": {
                     "type": "string",
@@ -9213,10 +9189,7 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": [
-                "id",
-                "name"
-              ],
+              "required": ["id", "name"],
               "properties": {
                 "id": {
                   "type": "string",
@@ -9239,12 +9212,7 @@
       },
       "SellerProfileProductPage": {
         "type": "object",
-        "required": [
-          "items",
-          "page",
-          "page_size",
-          "total"
-        ],
+        "required": ["items", "page", "page_size", "total"],
         "properties": {
           "items": {
             "type": "array",
@@ -9270,13 +9238,7 @@
       },
       "SellerProfile": {
         "type": "object",
-        "required": [
-          "seller",
-          "stats",
-          "ban",
-          "products",
-          "as_of"
-        ],
+        "required": ["seller", "stats", "ban", "products", "as_of"],
         "properties": {
           "seller": {
             "$ref": "#/components/schemas/SellerIdentity"
@@ -9298,12 +9260,7 @@
       },
       "ManagementUserRow": {
         "type": "object",
-        "required": [
-          "account_id",
-          "display_name",
-          "avatar_url",
-          "is_banned"
-        ],
+        "required": ["account_id", "display_name", "avatar_url", "is_banned"],
         "properties": {
           "account_id": {
             "type": "string",
@@ -9313,10 +9270,7 @@
             "type": "string"
           },
           "avatar_url": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "is_banned": {
             "type": "boolean"
@@ -9325,13 +9279,7 @@
       },
       "ManagementUserPage": {
         "type": "object",
-        "required": [
-          "items",
-          "page",
-          "page_size",
-          "total",
-          "as_of"
-        ],
+        "required": ["items", "page", "page_size", "total", "as_of"],
         "properties": {
           "items": {
             "type": "array",
@@ -9361,13 +9309,7 @@
       },
       "ManagementUserBanCaseRow": {
         "type": "object",
-        "required": [
-          "ban_id",
-          "case_id",
-          "status",
-          "applied_at",
-          "released_at"
-        ],
+        "required": ["ban_id", "case_id", "status", "applied_at", "released_at"],
         "properties": {
           "ban_id": {
             "type": "string",
@@ -9379,33 +9321,21 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "active",
-              "released"
-            ]
+            "enum": ["active", "released"]
           },
           "applied_at": {
             "type": "string",
             "format": "date-time"
           },
           "released_at": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "format": "date-time"
           }
         }
       },
       "ManagementUserBanCasePage": {
         "type": "object",
-        "required": [
-          "items",
-          "page",
-          "page_size",
-          "total",
-          "as_of"
-        ],
+        "required": ["items", "page", "page_size", "total", "as_of"],
         "properties": {
           "items": {
             "type": "array",
