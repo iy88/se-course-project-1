@@ -7,6 +7,7 @@ import io.github.iy88.project1.casemanagement.persistence.CaseLifecycleStore;
 import io.github.iy88.project1.core.BusinessError;
 import io.github.iy88.project1.core.LockPlan;
 import io.github.iy88.project1.core.WriteTransaction;
+import io.github.iy88.project1.messaging.TaskSchedules;
 import io.github.iy88.project1.product.application.ProductDisplayRestrictions;
 import io.github.iy88.project1.product.application.ProductInteractions;
 import io.github.iy88.project1.product.persistence.ProductRepository;
@@ -47,7 +48,7 @@ class SubjectCaseEnforcementTests {
     private final TradePorts.Participation participation = mock(TradePorts.Participation.class);
     private final SubjectCaseEnforcement handler = new SubjectCaseEnforcement(cases, targets, accounts, displays,
             products, interactions, closures, trades, participation,
-            Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
+            Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC), mock(TaskSchedules.class));
 
     @Test
     void accountBanLocksTheExclusiveAccountEveryProductAndClosureRows() {

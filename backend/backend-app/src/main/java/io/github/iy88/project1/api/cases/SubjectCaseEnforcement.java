@@ -5,9 +5,11 @@ import io.github.iy88.project1.casemanagement.application.CasePorts;
 import io.github.iy88.project1.casemanagement.application.CaseRecords;
 import io.github.iy88.project1.casemanagement.application.SubjectPlan;
 import io.github.iy88.project1.casemanagement.persistence.CaseLifecycleStore;
+import io.github.iy88.project1.core.BanReleaseAttribution;
 import io.github.iy88.project1.core.BusinessError;
 import io.github.iy88.project1.core.LockPlan;
 import io.github.iy88.project1.core.WriteTransaction;
+import io.github.iy88.project1.messaging.TaskSchedules;
 import io.github.iy88.project1.product.application.ProductDisplayRestrictions;
 import io.github.iy88.project1.product.application.ProductInteractions;
 import io.github.iy88.project1.product.persistence.Product;
@@ -46,11 +48,13 @@ final class SubjectCaseEnforcement {
     private final TradePorts.CaseEnforcement trades;
     private final TradePorts.Participation participation;
     private final Clock clock;
+    private final TaskSchedules schedules;
 
     SubjectCaseEnforcement(CaseLifecycleStore cases, CasePorts.Targets targets, AccountRestrictions accounts,
                            ProductDisplayRestrictions displays, ProductRepository products,
                            ProductInteractions interactions, TradePorts.Closure closures,
-                           TradePorts.CaseEnforcement trades, TradePorts.Participation participation, Clock clock) {
+                           TradePorts.CaseEnforcement trades, TradePorts.Participation participation, Clock clock,
+                           TaskSchedules schedules) {
         this.cases = Objects.requireNonNull(cases);
         this.targets = Objects.requireNonNull(targets);
         this.accounts = Objects.requireNonNull(accounts);
@@ -61,6 +65,7 @@ final class SubjectCaseEnforcement {
         this.trades = Objects.requireNonNull(trades);
         this.participation = Objects.requireNonNull(participation);
         this.clock = clock == null ? Clock.systemUTC() : clock;
+        this.schedules = Objects.requireNonNull(schedules);
     }
 
     boolean supports(String action) {
@@ -161,7 +166,11 @@ final class SubjectCaseEnforcement {
                                                            String basisRef, Instant occurredAt) {
         long accountId = item.targetId();
         requireTargetAccount(facts, accountId);
-        var ban = accounts.apply(transaction, accountId, facts.caseId(), reason, basisRef, occurredAt);
+        var ban = accounts.apply(transaction, accountId, facts.caseId(), reason, basisRef, occurredAt,
+                item.durationDays());
+        if (!ban.alreadyEffective() && ban.expiresAt() != null) {
+            schedules.schedule(BanExpiryHandler.schedule(ban.id(), item.enforcementId(), ban.expiresAt()));
+        }
         int changed = ban.alreadyEffective() ? 0 : 1;
         for (long productId : displays.sellerProductIds(accountId)) {
             requireProductLocked(transaction, productId);
@@ -203,8 +212,8 @@ final class SubjectCaseEnforcement {
         requireTargetAccount(facts, accountId);
         var ban = accounts.findActive(accountId, facts.caseId(), occurredAt)
                 .orElseThrow(SubjectCaseEnforcement::restrictionNotActive);
-        return releaseAccount(transaction, facts, accountId, ban.id(), item.enforcementId(), reason, basisRef,
-                occurredAt);
+        var release = manual(transaction, facts.caseId(), accountId, ban.id());
+        return releaseAccount(transaction, release, item.enforcementId(), reason, basisRef, occurredAt);
     }
 
     private CaseRecords.EnforcementOutcome restoreDisplay(WriteTransaction transaction, CaseRecords.Facts facts,
@@ -225,14 +234,8 @@ final class SubjectCaseEnforcement {
                                                  String reason, Instant occurredAt) {
         if ("restrict_account".equals(recorded.action()) && "account".equals(recorded.targetType())) {
             long banId = requireResultId(recorded, "account_restriction");
-            var ban = accounts.find(banId).orElseThrow(SubjectCaseEnforcement::restrictionNotActive);
-            if (ban.accountId() != recorded.targetId() || ban.caseId() != caseId) {
-                throw ownershipMismatch();
-            }
-            var facts = cases.requireLocked(transaction, caseId);
-            requireTargetAccount(facts, recorded.targetId());
-            return List.of(releaseAccount(transaction, facts, recorded.targetId(), banId, liftId(recorded),
-                    reason, basisRef, occurredAt));
+            return reverseBan(transaction, recorded, manual(transaction, caseId, recorded.targetId(), banId),
+                    basisRef, reason, occurredAt);
         }
         if ("withdraw_public_access".equals(recorded.action()) && "product".equals(recorded.targetType())) {
             long restrictionId = requireResultId(recorded, "product_display_restriction");
@@ -248,6 +251,25 @@ final class SubjectCaseEnforcement {
                     basisRef, occurredAt));
         }
         throw new BusinessError("DEPENDENCY_UNAVAILABLE", 503, "该处置动作的反向执行尚未启用");
+    }
+
+    private static BanReleaseAttribution manual(WriteTransaction transaction, long caseId, long accountId,
+                                                long banId) {
+        return new BanReleaseAttribution(caseId, accountId, banId, BanReleaseAttribution.Trigger.MANUAL,
+                Long.parseLong(transaction.context().actorId()));
+    }
+
+    List<CaseRecords.EnforcementOutcome> reverseBan(WriteTransaction transaction, CaseRecords.Enforcement recorded,
+                                                    BanReleaseAttribution release, String basisRef, String reason,
+                                                    Instant occurredAt) {
+        if (!"restrict_account".equals(recorded.action()) || !"account".equals(recorded.targetType())
+                || recorded.caseId() != release.caseId() || recorded.targetId() != release.accountId()
+                || requireResultId(recorded, "account_restriction") != release.banId()) {
+            throw ownershipMismatch();
+        }
+        var facts = cases.requireLocked(transaction, release.caseId());
+        requireTargetAccount(facts, recorded.targetId());
+        return List.of(releaseAccount(transaction, release, liftId(recorded), reason, basisRef, occurredAt));
     }
 
     LockPlan reversePlan(long caseId, CaseRecords.Enforcement recorded) {
@@ -277,14 +299,15 @@ final class SubjectCaseEnforcement {
      * caller has already validated the recorded result reference; no client-supplied restriction
      * identity reaches these writes.
      */
-    private CaseRecords.EnforcementOutcome releaseAccount(WriteTransaction transaction, CaseRecords.Facts facts,
-                                                          long accountId, long banId, String enforcementId,
+    private CaseRecords.EnforcementOutcome releaseAccount(WriteTransaction transaction, BanReleaseAttribution release,
+                                                          String enforcementId,
                                                           String reason, String basisRef, Instant occurredAt) {
-        accounts.release(transaction, accountId, facts.caseId(), banId, reason, basisRef, occurredAt);
+        long accountId = release.accountId();
+        long banId = release.banId();
+        accounts.release(transaction, release, reason, basisRef, occurredAt);
         for (long productId : displays.productIdsForSource(ProductDisplayRestrictions.ACCOUNT_BAN, banId)) {
             requireProductLocked(transaction, productId);
-            displays.releaseLocked(transaction, productId, ProductDisplayRestrictions.ACCOUNT_BAN, banId,
-                    reason, basisRef, occurredAt);
+            displays.releaseLocked(transaction, productId, release, reason, basisRef, occurredAt);
         }
         closures.removeAccountBanLocked(transaction, accountId, banId, basisRef);
         List<String> remaining = remainingAccountRestrictions(accountId, banId, occurredAt);

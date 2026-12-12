@@ -340,6 +340,24 @@ watch(
     if (anchor?.startsWith("case-message-") && detail.value) selectThreadFor(detail.value);
   },
 );
+const releaseLabels = { manual: "人工解除", expiry: "到期自动解除" };
+const now = ref(Date.now());
+// Wake the status label at the next pending deadline without polling the API.
+watch(detail, (current, _, onCleanup) => {
+  let timer: ReturnType<typeof setTimeout>;
+  function refresh() {
+    now.value = Date.now();
+    const deadlines = current?.enforcements
+      .filter((item) => item.expires_at && !item.lifted_at)
+      .map((item) => Date.parse(item.expires_at!))
+      .filter((deadline) => deadline > now.value);
+    if (deadlines?.length) {
+      timer = setTimeout(refresh, Math.min(Math.min(...deadlines) - now.value, 2147483647));
+    }
+  }
+  refresh();
+  onCleanup(() => clearTimeout(timer));
+});
 onMounted(load);
 onUnmounted(() => {
   detailRequest?.abort();
@@ -495,6 +513,45 @@ onUnmounted(() => {
                       解除处置
                     </button>
                   </div>
+                  <dl
+                    v-if="item.action === 'restrict_account' && item.result_status !== 'failed'"
+                    class="case-fields"
+                  >
+                    <dt>施封人</dt>
+                    <dd>
+                      {{
+                        item.authorizer_account_id ? "账户 #" + item.authorizer_account_id : "未知"
+                      }}
+                    </dd>
+                    <dt>生效时间</dt>
+                    <dd>{{ formatDateTime(item.applied_at) }}</dd>
+                    <template v-if="item.expires_at">
+                      <dt>计划到期</dt>
+                      <dd>{{ formatDateTime(item.expires_at) }}</dd>
+                    </template>
+                    <template v-else>
+                      <dt>封禁期限</dt>
+                      <dd>{{ item.expires_at === null ? "永久" : "未知" }}</dd>
+                    </template>
+                    <template v-if="item.lifted_at">
+                      <dt>实际解除</dt>
+                      <dd>{{ formatDateTime(item.lifted_at) }}</dd>
+                      <dt>解除方式</dt>
+                      <dd>
+                        {{ item.release_trigger ? releaseLabels[item.release_trigger] : "未知" }}
+                      </dd>
+                    </template>
+                    <template v-else-if="item.applied_at">
+                      <dt>当前状态</dt>
+                      <dd>
+                        {{
+                          item.expires_at && Date.parse(item.expires_at) <= now
+                            ? "已到期，待执行解除"
+                            : "封禁中"
+                        }}
+                      </dd>
+                    </template>
+                  </dl>
                   <form
                     v-if="item.can_lift && liftDraft?.enforcementId === item.enforcement_id"
                     class="stack stack--tight nested-form"
@@ -1059,7 +1116,8 @@ onUnmounted(() => {
   font-size: 0.8125rem;
 }
 
-details > .case-fields {
+details > .case-fields,
+.enforcement-item > .case-fields {
   margin-block-start: var(--space-2);
 }
 

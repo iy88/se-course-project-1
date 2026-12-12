@@ -1,5 +1,6 @@
 package io.github.iy88.project1.casemanagement.application;
 
+import io.github.iy88.project1.core.BanReleaseAttribution;
 import io.github.iy88.project1.core.ExecutionContext;
 import io.github.iy88.project1.core.BusinessError;
 import io.github.iy88.project1.core.LockPlan;
@@ -100,6 +101,8 @@ public final class CasePorts {
         CaseRecords.ThreadMessage append(WriteTransaction transaction, long caseId, long relatedAccountId,
                                          String messageKind, String senderKind, long senderAccountId, String body);
 
+        void lock(WriteTransaction transaction, long conversationId);
+
         boolean archive(WriteTransaction transaction, long caseId, long relatedAccountId);
 
         OptionalLong findConversation(long caseId, long relatedAccountId);
@@ -141,13 +144,15 @@ public final class CasePorts {
                                                      List<CaseRecords.EnforcementInstruction> instructions,
                                                      Instant occurredAt);
 
-        /**
-         * Reverses or adjusts one recorded enforcement for an appeal or an explicit lift. The
-         * adapter resolves the subject record from the case source (never from a client-supplied
-         * freeze id) and returns the compensating outcome. Adapters delivered by S4-01 (#81)
-         * implement this; until then the default keeps the action unavailable instead of faking
-         * success.
-         */
+        /** Reverses the original ban under a verified, server-side authorization. */
+        default List<CaseRecords.EnforcementOutcome> reverseBan(WriteTransaction transaction,
+                                                                CaseRecords.Enforcement recorded,
+                                                                BanReleaseAttribution release, String basisRef,
+                                                                String reason, Instant occurredAt) {
+            throw new BusinessError("DEPENDENCY_UNAVAILABLE", 503, "账户封禁解除尚未启用");
+        }
+
+        /** Reverses one recorded enforcement for an appeal or an explicit lift. */
         default List<CaseRecords.EnforcementOutcome> reverse(WriteTransaction transaction,
                                                              ExecutionContext context, long caseId,
                                                              CaseRecords.Enforcement recorded, String resolution,

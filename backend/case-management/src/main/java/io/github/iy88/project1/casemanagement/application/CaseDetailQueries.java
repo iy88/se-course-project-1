@@ -290,6 +290,8 @@ final class CaseDetailQueries {
 
     private void appendEnforcements(ObjectNode body, DetailAccess access,
                                     List<CaseRecords.Enforcement> enforcements) {
+        var timelines = access.managerView() ? store.banTimelines(access.caseId())
+                : java.util.Map.<String, CaseLifecycleStore.BanTimeline>of();
         var enforcementArray = body.putArray("enforcements");
         for (var enforcement : enforcements) {
             var item = enforcementArray.addObject();
@@ -298,7 +300,15 @@ final class CaseDetailQueries {
             item.put("result_status", enforcement.resultStatus());
             item.put("current_state", enforcement.currentState());
             if (access.manager()) {
-                item.put("can_lift", canLift(enforcement));
+                var ban = timelines.get(enforcement.enforcementId());
+                item.put("can_lift", canLift(enforcement) && (ban == null || ban.releasedAt() == null));
+                if (ban != null) {
+                    item.put("applied_at", text(ban.appliedAt()));
+                    item.put("authorizer_account_id", Long.toString(ban.appliedBy()));
+                    item.put("expires_at", text(ban.expiresAt()));
+                    item.put("lifted_at", text(ban.releasedAt()));
+                    item.put("release_trigger", ban.trigger());
+                }
             }
         }
     }

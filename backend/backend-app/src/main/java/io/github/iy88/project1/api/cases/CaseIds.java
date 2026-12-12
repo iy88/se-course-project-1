@@ -138,8 +138,13 @@ final class CaseIds {
             if (item == null) {
                 throw new BusinessError("INPUT_INVALID", 422, "执行项不能为空");
             }
+            var days = item.durationDays();
+            if (days != null && !days.isNull() && (!days.isIntegralNumber() || !days.canConvertToInt())) {
+                throw new BusinessError("INPUT_INVALID", 422, "封禁天数须为正整数");
+            }
             return new CaseCommands.Enforcement(item.action(), item.targetType(),
-                    body(item.targetId(), "target_id"), item.expectedResult());
+                    body(item.targetId(), "target_id"), item.expectedResult(),
+                    days == null || days.isNull() ? null : days.intValue());
         }).toList();
     }
 
