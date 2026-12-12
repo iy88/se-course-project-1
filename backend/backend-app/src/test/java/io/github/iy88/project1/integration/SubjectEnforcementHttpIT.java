@@ -50,6 +50,8 @@ class SubjectEnforcementHttpIT {
                    {"action":"restore_display","target_type":"product","target_id":"%d"}]}
                 """.formatted(http.accountId(seller), http.accountId(seller), product, product), 201);
         assertThat(decided.path("enforcements").size()).isEqualTo(4);
+        assertThat(http.db.sql("select release_trigger from case_enforcement where case_id = ? "
+                + "and action = 'restrict_account'").param(caseId).query(String.class).single()).isEqualTo("manual");
         assertThat(http.get(buyer, "/products/" + product, 200).path("lifecycle_state").asString())
                 .isEqualTo("public");
         assertThat(http.get(seller, "/account/session", 200).at("/account/write_restricted").asBoolean())
