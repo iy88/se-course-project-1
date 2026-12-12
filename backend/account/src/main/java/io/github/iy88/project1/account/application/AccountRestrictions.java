@@ -1,5 +1,6 @@
 package io.github.iy88.project1.account.application;
 
+import io.github.iy88.project1.core.BanReleaseAttribution;
 import io.github.iy88.project1.core.BusinessError;
 import io.github.iy88.project1.core.ExecutionContext;
 import io.github.iy88.project1.core.WriteTransaction;
@@ -25,8 +26,9 @@ import org.springframework.stereotype.Service;
 @Service
 @Profile("infrastructure")
 public class AccountRestrictions {
+    private static final long LAST_SECOND = Instant.parse("9999-12-31T23:59:59Z").getEpochSecond();
     private static final String COLUMNS =
-            "ban_id, account_id, case_id, applied_at, released_at";
+            "ban_id, account_id, case_id, applied_at, applied_by, expires_at, released_at";
 
     private final JdbcClient jdbc;
     private final Clock clock;
@@ -42,8 +44,14 @@ public class AccountRestrictions {
      */
     public Ban apply(WriteTransaction transaction, long accountId, long caseId, String reason,
                      String basisRef, Instant now) {
+        return apply(transaction, accountId, caseId, reason, basisRef, now, null);
+    }
+
+    public Ban apply(WriteTransaction transaction, long accountId, long caseId, String reason,
+                     String basisRef, Instant now, Integer durationDays) {
         requirePositive(accountId, "账户标识无效");
         requirePositive(caseId, "事项标识无效");
+        Instant expiresAt = expiry(now, durationDays);
         String checkedReason = requireText(reason, "INPUT_INVALID", "封禁理由不能为空");
         String checkedBasis = requireText(basisRef, "BASIS_REQUIRED", "封禁依据不能为空");
         Objects.requireNonNull(now);
@@ -60,13 +68,25 @@ public class AccountRestrictions {
         }
 
         long banId = jdbc.sql("""
-                insert into account_ban (account_id, case_id, applied_by, applied_at, reason, basis_ref)
-                values (?, ?, ?, ?, ?, ?)
+                insert into account_ban (account_id, case_id, applied_by, applied_at, reason, basis_ref, expires_at)
+                values (?, ?, ?, ?, ?, ?, ?)
                 returning ban_id
                 """).param(accountId).param(caseId).param(actorId).param(timestamp(now))
-                .param(checkedReason).param(checkedBasis)
+                .param(checkedReason).param(checkedBasis).param(expiresAt == null ? null : timestamp(expiresAt))
                 .query(Long.class).single();
-        return new Ban(banId, accountId, caseId, now, null, false);
+        return new Ban(banId, accountId, caseId, now, actorId, expiresAt, null, false);
+    }
+
+    static Instant expiry(Instant appliedAt, Integer days) {
+        if (days == null) {
+            return null;
+        }
+        // Bound the addition before computing it, including the time of day on the last UTC day.
+        long seconds = Math.multiplyExact(days.longValue(), 86_400L);
+        if (days <= 0 || appliedAt.getEpochSecond() > LAST_SECOND - seconds) {
+            throw new BusinessError("INPUT_INVALID", 422, "封禁期限超出允许范围");
+        }
+        return appliedAt.plusSeconds(seconds);
     }
 
     /**
@@ -78,16 +98,30 @@ public class AccountRestrictions {
         requirePositive(accountId, "账户标识无效");
         requirePositive(caseId, "事项标识无效");
         requirePositive(banId, "限制记录标识无效");
+        return release(transaction, new BanReleaseAttribution(caseId, accountId, banId,
+                BanReleaseAttribution.Trigger.MANUAL, actor(transaction)), reason, basisRef, now);
+    }
+
+    public Ban release(WriteTransaction transaction, BanReleaseAttribution release, String reason,
+                       String basisRef, Instant now) {
+        release.requireActor(transaction.context());
+        long accountId = release.accountId();
+        long caseId = release.caseId();
+        long banId = release.banId();
         String checkedReason = requireText(reason, "INPUT_INVALID", "解除理由不能为空");
         String checkedBasis = requireText(basisRef, "BASIS_REQUIRED", "解除依据不能为空");
         Objects.requireNonNull(now);
-        long actorId = actor(transaction);
+        long actorId = release.responsibleAccountId();
         transaction.requireExclusiveAccount(accountId);
 
         Ban found = find(banId)
                 .orElseThrow(() -> new BusinessError("RESTRICTION_NOT_ACTIVE", 409, "限制记录不在生效状态"));
         if (found.accountId() != accountId || found.caseId() != caseId) {
             throw new BusinessError("OWNERSHIP_MISMATCH", 403, "限制记录不属于该账户或来源");
+        }
+        if (release.trigger() == BanReleaseAttribution.Trigger.EXPIRY
+                && (found.appliedBy() != actorId || found.expiresAt() == null || found.expiresAt().isAfter(now))) {
+            throw new BusinessError("BAN_EXPIRY_MISMATCH", 409, "封禁到期授权不匹配");
         }
         if (!found.active() || found.appliedAt().isAfter(now)) {
             throw new BusinessError("RESTRICTION_NOT_ACTIVE", 409, "限制记录不在生效状态");
@@ -102,7 +136,13 @@ public class AccountRestrictions {
         if (updated != 1) {
             throw new BusinessError("RESTRICTION_NOT_ACTIVE", 409, "限制记录不在生效状态");
         }
-        return new Ban(banId, accountId, caseId, found.appliedAt(), now, false);
+        return new Ban(banId, accountId, caseId, found.appliedAt(), found.appliedBy(), found.expiresAt(), now, false);
+    }
+
+    public Ban lockForExpiry(WriteTransaction transaction, long accountId, long banId) {
+        transaction.requireExclusiveAccount(accountId);
+        return jdbc.sql("select " + COLUMNS + " from account_ban where ban_id = ? and account_id = ? for update")
+                .param(banId).param(accountId).query(AccountRestrictions::ban).single();
     }
 
     /** Reads one restriction row by its identifier without changing state. */
@@ -188,9 +228,11 @@ public class AccountRestrictions {
     }
 
     private static Ban ban(ResultSet row, int index) throws SQLException {
+        OffsetDateTime expiresAt = row.getObject("expires_at", OffsetDateTime.class);
         OffsetDateTime releasedAt = row.getObject("released_at", OffsetDateTime.class);
         return new Ban(row.getLong("ban_id"), row.getLong("account_id"), row.getLong("case_id"),
                 row.getObject("applied_at", OffsetDateTime.class).toInstant(),
+                row.getLong("applied_by"), expiresAt == null ? null : expiresAt.toInstant(),
                 releasedAt == null ? null : releasedAt.toInstant(), false);
     }
 
@@ -198,14 +240,14 @@ public class AccountRestrictions {
      * One account restriction row. {@code alreadyEffective} is true only on an idempotent apply;
      * callers use {@link #active()} for the current state and {@link #id()} as the case result ref.
      */
-    public record Ban(long id, long accountId, long caseId, Instant appliedAt, Instant releasedAt,
-                      boolean alreadyEffective) {
+    public record Ban(long id, long accountId, long caseId, Instant appliedAt, long appliedBy,
+                      Instant expiresAt, Instant releasedAt, boolean alreadyEffective) {
         public boolean active() {
             return releasedAt == null;
         }
 
         private Ban withAlreadyEffective(boolean value) {
-            return new Ban(id, accountId, caseId, appliedAt, releasedAt, value);
+            return new Ban(id, accountId, caseId, appliedAt, appliedBy, expiresAt, releasedAt, value);
         }
     }
 }

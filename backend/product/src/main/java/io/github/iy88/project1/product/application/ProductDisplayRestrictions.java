@@ -1,5 +1,6 @@
 package io.github.iy88.project1.product.application;
 
+import io.github.iy88.project1.core.BanReleaseAttribution;
 import io.github.iy88.project1.core.BusinessError;
 import io.github.iy88.project1.core.LockPlan;
 import io.github.iy88.project1.core.WriteTransaction;
@@ -104,6 +105,20 @@ public class ProductDisplayRestrictions {
         String basis = required(releaseBasisRef, "解除依据");
         Instant at = required(occurredAt);
         long actor = actor(transaction);
+        return releaseSource(productId, type, ref, actor, reason, basis, at);
+    }
+
+    public ReleaseResult releaseLocked(WriteTransaction transaction, long productId, BanReleaseAttribution release,
+                                       String releaseReason, String releaseBasisRef, Instant occurredAt) {
+        requireProductLock(transaction, productId);
+        transaction.requireExclusiveAccount(release.accountId());
+        release.requireActor(transaction.context());
+        return releaseSource(productId, ACCOUNT_BAN, release.banId(), release.responsibleAccountId(),
+                required(releaseReason, "解除原因"), required(releaseBasisRef, "解除依据"), required(occurredAt));
+    }
+
+    private ReleaseResult releaseSource(long productId, String type, long ref, long actor, String reason,
+                                        String basis, Instant at) {
         Restriction active = lockActiveBySource(productId, type, ref);
         if (active != null) {
             return release(active, actor, reason, basis, at);
