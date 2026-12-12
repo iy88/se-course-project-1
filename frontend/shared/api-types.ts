@@ -1644,6 +1644,28 @@ export interface components {
       result_status: "applied" | "replayed" | "failed";
       previous_state?: string | null;
       current_state?: string | null;
+      /**
+       * Format: date-time
+       * @description Management viewpoint only: when this account ban took effect.
+       */
+      applied_at?: string | null;
+      /** @description Management viewpoint only: the account that originally authorized this account ban; not the worker or the person who manually lifted it. */
+      authorizer_account_id?: string | null;
+      /**
+       * Format: date-time
+       * @description Management viewpoint only: scheduled expiry, null for permanent.
+       */
+      expires_at?: string | null;
+      /**
+       * Format: date-time
+       * @description Management viewpoint only: committed lift time.
+       */
+      lifted_at?: string | null;
+      /**
+       * @description Management viewpoint only: null for unknown legacy origin or if not lifted.
+       * @enum {string|null}
+       */
+      release_trigger?: "manual" | "expiry" | null;
       /** @description Management viewpoint only. True when this enforcement is applied, not already lifted, and reversible by API-CASE-008. */
       can_lift?: boolean;
       affected_scope?: {
@@ -1910,6 +1932,8 @@ export interface components {
           | "remove_evaluation_content";
         target_type: string;
         target_id: string;
+        /** @description Only restrict_account accepts a non-null duration in multiples of 86400 seconds. Absent/null is permanent; resulting UTC date must be at most year 9999. */
+        duration_days?: number | null;
         expected_result?: string | null;
       }[];
     };
@@ -1936,6 +1960,8 @@ export interface components {
           | "remove_evaluation_content";
         target_type: string;
         target_id: string;
+        /** @description Only restrict_account accepts a non-null duration in multiples of 86400 seconds. Absent/null is permanent; resulting UTC date must be at most year 9999. */
+        duration_days?: number | null;
         /**
          * @description For adjust_trade_status: completed, terminated, or in_progress. in_progress restores only an abnormal trade and keeps its occupancy and freezes.
          * @example completed

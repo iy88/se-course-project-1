@@ -7941,6 +7941,31 @@
           "current_state": {
             "type": ["string", "null"]
           },
+          "applied_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Management viewpoint only: when this account ban took effect."
+          },
+          "authorizer_account_id": {
+            "type": ["string", "null"],
+            "pattern": "^[1-9][0-9]*$",
+            "description": "Management viewpoint only: the account that originally authorized this account ban; not the worker or the person who manually lifted it."
+          },
+          "expires_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Management viewpoint only: scheduled expiry, null for permanent."
+          },
+          "lifted_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Management viewpoint only: committed lift time."
+          },
+          "release_trigger": {
+            "type": ["string", "null"],
+            "enum": ["manual", "expiry", null],
+            "description": "Management viewpoint only: null for unknown legacy origin or if not lifted."
+          },
           "can_lift": {
             "type": "boolean",
             "description": "Management viewpoint only. True when this enforcement is applied, not already lifted, and reversible by API-CASE-008."
@@ -8666,6 +8691,12 @@
                   "type": "string",
                   "pattern": "^[1-9][0-9]*$"
                 },
+                "duration_days": {
+                  "type": ["integer", "null"],
+                  "minimum": 1,
+                  "maximum": 2147483647,
+                  "description": "Only restrict_account accepts a non-null duration in multiples of 86400 seconds. Absent/null is permanent; resulting UTC date must be at most year 9999."
+                },
                 "expected_result": {
                   "type": ["string", "null"]
                 }
@@ -8733,6 +8764,12 @@
                 },
                 "target_id": {
                   "type": "string"
+                },
+                "duration_days": {
+                  "type": ["integer", "null"],
+                  "minimum": 1,
+                  "maximum": 2147483647,
+                  "description": "Only restrict_account accepts a non-null duration in multiples of 86400 seconds. Absent/null is permanent; resulting UTC date must be at most year 9999."
                 },
                 "expected_result": {
                   "type": ["string", "null"],
