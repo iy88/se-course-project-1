@@ -553,6 +553,47 @@ export class MockApi {
             read_url_ttl_seconds: 600,
           },
         });
+      case "GET /sellers/1001": {
+        const page = Number(url.searchParams.get("page") ?? "1");
+        const pageSize = Number(url.searchParams.get("page_size") ?? "20");
+        const items =
+          page > 1
+            ? []
+            : Array.from({ length: 20 }, (_, index) =>
+                productSummary(
+                  productFixture({ id: String(4100 + index), title: `卖家商品 ${index + 1}` }),
+                ),
+              );
+        return route.fulfill({
+          json: {
+            seller: { id: "1001", display_name: "卖家一号", avatar_url: null },
+            stats: {
+              completed_sale_count: 2,
+              effective_rating_count: 1,
+              average_rating: 5,
+              latest_rating: 5,
+            },
+            ban: { is_banned: false, has_ban_history: false },
+            products: { items, page, page_size: pageSize, total: 21 },
+            as_of: NOW,
+          },
+        });
+      }
+      case "GET /sellers/1002":
+        return route.fulfill({
+          json: {
+            seller: { id: "1002", display_name: "卖家二号", avatar_url: null },
+            stats: {
+              completed_sale_count: 0,
+              effective_rating_count: 0,
+              average_rating: null,
+              latest_rating: null,
+            },
+            ban: { is_banned: false, has_ban_history: false },
+            products: { items: [], page: 1, page_size: 20, total: 0 },
+            as_of: NOW,
+          },
+        });
       case "GET /products": {
         const keyword = url.searchParams.get("keyword");
         let products = [...this.products.values()].map(productSummary);

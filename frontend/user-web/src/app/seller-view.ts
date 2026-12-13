@@ -39,3 +39,18 @@ export function statsRows(stats: SellerStats): { label: string; value: string }[
     { label: "最近评分", value: formatLatestRating(stats.latest_rating) },
   ];
 }
+
+/** One-based last page implied by the counts the server returned. */
+export function lastPageFor(total: number, pageSize: number): number {
+  if (pageSize <= 0) return 1;
+  return Math.max(1, Math.ceil(total / pageSize));
+}
+
+/**
+ * Page to offer when the current page came back empty but `total` is still positive,
+ * e.g. a product was delisted between two page loads. Steps one page back, never past
+ * the last page the counts imply.
+ */
+export function overPageFallback(page: number, total: number, pageSize: number): number {
+  return Math.max(1, Math.min(page - 1, lastPageFor(total, pageSize)));
+}

@@ -13,7 +13,7 @@ import { getSeller, type SellerProfile } from "../../api/sellers";
 import type { ProductSummary } from "../../api/contracts";
 import { usePagedList } from "../../app/async";
 import { formatCents, formatRelative } from "../../app/format";
-import { banLabel, statsRows } from "../../app/seller-view";
+import { banLabel, overPageFallback, statsRows } from "../../app/seller-view";
 import { session } from "../../app/session";
 import AvatarBadge from "../../components/AvatarBadge.vue";
 import EmptyState from "../../components/EmptyState.vue";
@@ -38,6 +38,32 @@ const products = usePagedList<ProductSummary>(async (page, pageSize, signal) => 
 const isSelf = computed(() => accountId.value === session.accountId.value);
 const ban = computed(() => (profile.value ? banLabel(profile.value.ban) : null));
 const rows = computed(() => (profile.value ? statsRows(profile.value.stats) : []));
+
+/*
+ * `items` may be empty while `total` stays positive: a product can be delisted between
+ * two page loads, so the last page is allowed to answer with an empty list. That state
+ * is not "the seller has no products"; step back to the page that still has products and
+ * keep a manual entry when even that page is empty.
+ */
+const overPage = computed(
+  () =>
+    products.state.value === "ready" &&
+    products.paging.total > 0 &&
+    products.items.value.length === 0,
+);
+const fallbackPage = computed(() =>
+  overPageFallback(products.paging.page, products.paging.total, products.paging.pageSize),
+);
+let steppedBack = false;
+watch(overPage, (value) => {
+  if (!value) {
+    steppedBack = false;
+    return;
+  }
+  if (steppedBack || products.paging.page <= 1) return;
+  steppedBack = true;
+  void products.load(Math.max(1, products.paging.page - 1));
+});
 
 watch(
   accountId,
@@ -110,14 +136,18 @@ watch(
           <h2>公开商品</h2>
           <span class="muted">共 {{ products.paging.total }} 件</span>
         </div>
+        <LoadingBlock
+          v-if="products.isLoading.value && !products.items.value.length"
+          label="正在加载商品…"
+        />
         <EmptyState
-          v-if="products.isEmpty.value"
+          v-else-if="products.paging.total === 0"
           title="还没有公开商品"
           description="该卖家当前没有可浏览的商品，已下架、审核中或受限的商品不会出现在这里。"
         >
           <RouterLink to="/" class="btn btn--primary">去逛逛</RouterLink>
         </EmptyState>
-        <template v-else>
+        <template v-else-if="products.items.value.length">
           <ul class="seller-grid">
             <li v-for="item in products.items.value" :key="item.id" class="seller-product">
               <RouterLink
@@ -147,6 +177,12 @@ watch(
             @change="products.load"
           />
         </template>
+        <div v-else class="over-page">
+          <p class="muted">这一页暂时没有商品，可能刚有商品下架。</p>
+          <button type="button" class="btn btn--ghost" @click="products.load(fallbackPage)">
+            回到第 {{ fallbackPage }} 页
+          </button>
+        </div>
       </section>
     </template>
   </div>
@@ -207,6 +243,12 @@ watch(
 
 .inline--between {
   justify-content: space-between;
+}
+
+.over-page {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
 }
 
 .seller-grid {
