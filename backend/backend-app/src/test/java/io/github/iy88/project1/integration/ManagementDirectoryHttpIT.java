@@ -70,7 +70,7 @@ class ManagementDirectoryHttpIT {
         assertThat(row.has("avatar_url")).isTrue();
         // Contact details and every other account field stay out of the management projection.
         assertThat(row.has("email")).isFalse();
-        assertThat(row.path("page_size").asInt()).isEqualTo(5);
+        assertThat(byId.path("page_size").asInt()).isEqualTo(5);
         assertThat(byId.has("as_of")).isTrue();
 
         var byName = http.get(manager, "/management/users?keyword=DIR-SELLER-" + RUN, 200);
