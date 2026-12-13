@@ -24,6 +24,7 @@ import type { TradeView } from "../../api/contracts";
 import { useAsyncData } from "../../app/async";
 import { formatCents, formatDateTime, formatRelative, formatRemaining } from "../../app/format";
 import { IdempotencyKeys } from "../../app/keys";
+import { tradeTimerState } from "../../app/trade-timer";
 import {
   agreementStatusLabels,
   tradeStageLabel,
@@ -89,13 +90,14 @@ const dispute = computed(() => trade.data.value?.dispute.open ?? null);
 const waits = computed(() => trade.data.value?.wait ?? null);
 const freeze = computed(() => trade.data.value?.freeze ?? null);
 /*
- * The confirmation timer only exists while `wait.active` is true. An in-progress,
- * disputed or frozen trade without an active wait therefore shows the explicit
- * "no timer" sentence instead of a zero countdown.
+ * The server reports a suspended confirmation timer as `paused: true` with
+ * `active: false`, so the two flags are mutually exclusive. A trade with neither
+ * flag (in progress, disputed or frozen) has no timer and says so explicitly.
  */
+const timer = computed(() => tradeTimerState(waits.value));
 const noTimer = computed(
   () =>
-    !waits.value?.active &&
+    timer.value === "none" &&
     ["in_progress", "disputed", "abnormal"].includes(trade.data.value?.status ?? ""),
 );
 
@@ -272,11 +274,11 @@ function openConversation(): void {
             freeze.items.map((item) => item.reason).join("；")
           }}。冻结期间不能提交完成确认、发起争议或继续发送消息。
         </p>
-        <p v-if="waits?.active && waits.paused" class="banner banner--warn">
+        <p v-if="timer === 'paused' && waits" class="banner banner--warn">
           完成确认计时已暂停，剩余
           {{ formatRemaining(waits.remaining_seconds) }}；相关处置完成并实际解除后继续计时。
         </p>
-        <p v-else-if="waits?.active" class="banner banner--info">
+        <p v-else-if="timer === 'running' && waits" class="banner banner--info">
           等待对方完成确认，剩余 {{ formatRemaining(waits.remaining_seconds) }}
           <template v-if="waits.deadline_at"
             >（截止 {{ formatDateTime(waits.deadline_at) }}）</template
