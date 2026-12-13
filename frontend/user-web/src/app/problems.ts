@@ -37,6 +37,11 @@ const copy: Record<string, ProblemCopy> = {
     retryable: true,
     requiresLogin: false,
   },
+  ENTRY_SUPERSEDED: {
+    message: "登录入口已失效，请重新提交。",
+    retryable: true,
+    requiresLogin: false,
+  },
   ACCOUNT_WRITE_RESTRICTED: {
     message: "当前账户处于限制状态，该操作暂不可用。",
     retryable: false,
