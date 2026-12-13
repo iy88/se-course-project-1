@@ -1,5 +1,6 @@
 /* Copy for the administrative enumerations shown in the interface. */
 import type { BannedGroupKey, TodoKind, WorkbenchOwnership } from "../api/contracts";
+import type { RestrictionStatus } from "../api/users";
 
 export const bannedGroupLabels: Record<BannedGroupKey, string> = {
   legal_prohibited: "法律法规禁止",
@@ -76,3 +77,11 @@ export const decisionKindLabels: Record<string, string> = {
   approved: "通过",
   rejected: "不通过",
 };
+
+export const restrictionStatusLabels: Record<RestrictionStatus, string> = {
+  all: "全部来源",
+  active: "封禁中",
+  released: "已解除",
+};
+
+export const restrictionStatusOptions: RestrictionStatus[] = ["all", "active", "released"];

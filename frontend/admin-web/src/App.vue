@@ -14,6 +14,8 @@ import CategoriesView from "./views/CategoriesView.vue";
 import ReviewDetailView from "./views/ReviewDetailView.vue";
 import ManagementNotificationsView from "./views/ManagementNotificationsView.vue";
 import ManagementStatisticsView from "./views/ManagementStatisticsView.vue";
+import ManagementUsersView from "./views/ManagementUsersView.vue";
+import UserBanCasesView from "./views/UserBanCasesView.vue";
 import ErrorNotice from "./components/ErrorNotice.vue";
 import LoadingBlock from "./components/LoadingBlock.vue";
 import { useToastStore } from "./app/toast";
@@ -47,6 +49,12 @@ const navItems = [
     label: "通知",
     icon: "bell",
     href: routeHref({ name: "notifications" }),
+  },
+  {
+    key: "users",
+    label: "用户与封禁",
+    icon: "user",
+    href: routeHref({ name: "users", keyword: "" }),
   },
   {
     key: "statistics",
@@ -91,6 +99,7 @@ const activeKey = computed(() => {
   if (page.value === "review") return "cases";
   if (page.value === "notifications") return "返回通知列表";
   if (page.value === "case") return "cases";
+  if (page.value === "userBanCases") return "users";
   return page.value;
 });
 const reviewAuditId = computed(() => (route.value.name === "review" ? route.value.auditId : ""));
@@ -106,6 +115,7 @@ const canGoBack = computed(
 );
 const backLabel = computed(() => {
   if (page.value === "notifications") return "返回通知列表";
+  if (route.value.name === "userBanCases") return "返回用户列表";
   if (page.value === "case") return "返回事项工作台";
   return "返回事项工作台";
 });
@@ -154,6 +164,10 @@ function closeNavOnEscape(event: KeyboardEvent): void {
 function goBack(): void {
   if (route.value.name === "notifications") {
     navigate({ name: "notifications" });
+    return;
+  }
+  if (route.value.name === "userBanCases") {
+    navigate({ name: "users", keyword: "" });
     return;
   }
   if (route.value.name === "case") {
@@ -300,6 +314,16 @@ function goBack(): void {
           v-else-if="route.name === 'notifications'"
           :notification-id="route.notificationId"
           @unread-changed="refreshUnread"
+        />
+        <ManagementUsersView
+          v-else-if="page === 'users'"
+          :keyword="route.name === 'users' ? route.keyword : ''"
+        />
+        <UserBanCasesView
+          v-else-if="route.name === 'userBanCases'"
+          :key="route.accountId"
+          :account-id="route.accountId"
+          :status="route.status"
         />
         <ManagementStatisticsView v-else-if="page === 'statistics'" />
       </template>
