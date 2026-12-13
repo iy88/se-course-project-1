@@ -126,6 +126,29 @@ public class AccountRestrictions {
                 .query(AccountRestrictions::ban).optional();
     }
 
+    /**
+     * Effective and historical restriction facts for one account read at the same instant.
+     * The public seller label uses these two booleans; a trade freeze is a different source
+     * and never counts as an account restriction.
+     */
+    public BanState banState(long accountId, Instant asOf) {
+        Objects.requireNonNull(asOf);
+        return jdbc.sql("""
+                select exists (
+                           select 1 from account_ban
+                           where account_id = ? and applied_at <= ?
+                             and (released_at is null or released_at > ?)
+                       ) as active,
+                       exists (
+                           select 1 from account_ban
+                           where account_id = ? and applied_at <= ?
+                       ) as has_history
+                """).param(accountId).param(timestamp(asOf)).param(timestamp(asOf))
+                .param(accountId).param(timestamp(asOf))
+                .query((row, index) -> new BanState(row.getBoolean("active"), row.getBoolean("has_history")))
+                .single();
+    }
+
     public boolean isRestricted(long accountId, Instant asOf) {
         Objects.requireNonNull(asOf);
         return jdbc.sql("""
@@ -192,6 +215,10 @@ public class AccountRestrictions {
         return new Ban(row.getLong("ban_id"), row.getLong("account_id"), row.getLong("case_id"),
                 row.getObject("applied_at", OffsetDateTime.class).toInstant(),
                 releasedAt == null ? null : releasedAt.toInstant(), false);
+    }
+
+    /** Public restriction facts: one effective flag and one "ever restricted" flag. */
+    public record BanState(boolean active, boolean history) {
     }
 
     /**
