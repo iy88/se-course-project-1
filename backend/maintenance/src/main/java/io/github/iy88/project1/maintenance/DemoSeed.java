@@ -50,6 +50,16 @@ final class DemoSeed {
         }
         outcome.searchTerms.addAll(SeedSupport.SEARCH_TERMS);
 
+        var frozenAccounts = new java.util.HashSet<String>();
+        for (var trade : DemoCatalog.TRADES) {
+            if (!trade.frozen()) {
+                continue;
+            }
+            frozenAccounts.add(trade.buyer());
+            DemoCatalog.PRODUCTS.stream().filter(item -> item.key().equals(trade.product())).findFirst()
+                    .ifPresent(item -> frozenAccounts.add(item.seller()));
+        }
+
         Map<String, Long> productIds = new LinkedHashMap<>();
         Map<String, Long> productImageFiles = new LinkedHashMap<>();
         for (var product : DemoCatalog.PRODUCTS) {
@@ -72,7 +82,8 @@ final class DemoSeed {
                     createdAt, createdAt);
             productIds.put(product.key(), productId);
             outcome.productIds.add(productId);
-            if ("public".equals(lifecycle) && !product.restricted()) {
+            if ("public".equals(lifecycle) && !product.restricted()
+                    && !frozenAccounts.contains(product.seller())) {
                 outcome.browseProductIds.add(productId);
             }
             long categoryId = categoryByName.get(product.category());

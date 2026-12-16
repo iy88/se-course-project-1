@@ -47,7 +47,7 @@ class ProductInteractionsTests {
     private final ProductInteractionStore store = mock(ProductInteractionStore.class);
     private final CaseCommentAccess cases = mock(CaseCommentAccess.class);
     private final CommentAccountAccess accounts = mock(CommentAccountAccess.class);
-    private final ProductDisplayRestrictions displayRestrictions = mock(ProductDisplayRestrictions.class);
+    private final PublicProductVisibility publicVisibility = mock(PublicProductVisibility.class);
     private final ProductSettings settings = new ProductSettings(100, 5_000, 100_000_000, 20, 100, 9, 500, 2, 60);
     private ProductInteractions interactions;
 
@@ -56,7 +56,7 @@ class ProductInteractionsTests {
         PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         interactions = new ProductInteractions(products, details, store, cases, accounts, settings,
-                displayRestrictions, mock(ApplicationEventPublisher.class), manager, Clock.fixed(NOW, ZoneOffset.UTC));
+                publicVisibility, mock(ApplicationEventPublisher.class), manager, Clock.fixed(NOW, ZoneOffset.UTC));
         when(accounts.profiles(any())).thenReturn(Map.of(
                 VIEWER, new CommentAccountAccess.Profile("Viewer", "https://img.example/viewer.png"),
                 SELLER, new CommentAccountAccess.Profile("Seller", "https://img.example/seller.png")));
@@ -423,7 +423,7 @@ class ProductInteractionsTests {
     @Test
     void activeDisplayRestrictionHidesPublicCommentsFromStrangers() {
         when(products.findById(PRODUCT)).thenReturn(Optional.of(product(Product.PUBLIC)));
-        when(displayRestrictions.hasActive(PRODUCT)).thenReturn(true);
+        when(publicVisibility.isBlocked(PRODUCT)).thenReturn(true);
         when(store.hasCommentBy(PRODUCT, VIEWER)).thenReturn(false);
 
         assertFailure(() -> interactions.listComments(VIEWER, PRODUCT, 1, 20, null), "RESOURCE_NOT_VISIBLE");
@@ -432,7 +432,7 @@ class ProductInteractionsTests {
     @Test
     void restrictedProductCannotBeFavorited() {
         when(products.findById(PRODUCT)).thenReturn(Optional.of(product(Product.PUBLIC)));
-        when(displayRestrictions.hasActive(PRODUCT)).thenReturn(true);
+        when(publicVisibility.isBlocked(PRODUCT)).thenReturn(true);
 
         assertFailure(() -> interactions.addFavorite(VIEWER, PRODUCT), "RESOURCE_NOT_VISIBLE");
         verify(store, never()).insertFavorite(anyLong(), anyLong(), any());
@@ -441,7 +441,7 @@ class ProductInteractionsTests {
     @Test
     void favouriteOfARestrictedProductIsInvalidWithoutContent() {
         when(products.findById(PRODUCT)).thenReturn(Optional.of(product(Product.PUBLIC)));
-        when(displayRestrictions.hasActive(PRODUCT)).thenReturn(true);
+        when(publicVisibility.isBlocked(PRODUCT)).thenReturn(true);
         when(store.favorite(VIEWER, PRODUCT))
                 .thenReturn(Optional.of(new ProductInteractionStore.FavoriteRow(100L, PRODUCT, NOW)));
 
@@ -458,7 +458,7 @@ class ProductInteractionsTests {
         when(store.countFavorites(VIEWER, null)).thenReturn(1L);
         Product publicProduct = product(Product.PUBLIC);
         when(products.findByIdIn(List.of(PRODUCT))).thenReturn(List.of(publicProduct));
-        when(displayRestrictions.activeProductIds(Set.of(PRODUCT))).thenReturn(Set.of(PRODUCT));
+        when(publicVisibility.blockedIds(Set.of(PRODUCT))).thenReturn(Set.of(PRODUCT));
 
         var page = interactions.listFavorites(VIEWER, 1, 20);
 
