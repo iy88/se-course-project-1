@@ -14,6 +14,7 @@ export interface DecisionInstruction {
   option: number;
   targetId: string;
   expected: string;
+  durationDays: number | "" | null;
 }
 
 export interface DecisionDraft {
@@ -63,6 +64,7 @@ export function useCaseDecision(
         option,
         targetId: "",
         expected: "terminated",
+        durationDays: null,
       });
     }
   }
@@ -85,6 +87,10 @@ export function useCaseDecision(
           action: option.action,
           target_type: option.target,
           target_id: target.id,
+          duration_days:
+            option.action === "restrict_account" && typeof entry.durationDays === "number"
+              ? entry.durationDays
+              : undefined,
           expected_result: option.action === "adjust_trade_status" ? entry.expected : undefined,
         });
       }

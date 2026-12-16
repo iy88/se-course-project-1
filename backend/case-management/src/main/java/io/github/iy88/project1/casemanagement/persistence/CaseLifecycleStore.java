@@ -472,6 +472,24 @@ public class CaseLifecycleStore {
                 .collect(Collectors.joining(",", "[", "]"));
     }
 
+    public record BanTimeline(String enforcementId, Instant appliedAt, long appliedBy, Instant expiresAt,
+                              Instant releasedAt, String trigger) {
+    }
+
+    /** Manager-only projection. A result id alone cannot establish ownership of a ban. */
+    public Map<String, BanTimeline> banTimelines(long caseId) {
+        return jdbc.sql("""
+                select e.enforcement_id, b.applied_at, b.applied_by, b.expires_at, b.released_at, e.release_trigger
+                  from case_enforcement e join account_ban b
+                    on b.ban_id = e.result_id and b.account_id = e.target_id and b.case_id = e.case_id
+                 where e.case_id = ? and e.action = 'restrict_account' and e.target_type = 'account'
+                   and e.result_type = 'account_restriction' and e.result_status in ('applied', 'replayed')
+                """).param(caseId).query((rs, row) -> new BanTimeline(rs.getString("enforcement_id"),
+                        instant(rs, "applied_at"), rs.getLong("applied_by"), instant(rs, "expires_at"),
+                        instant(rs, "released_at"), rs.getString("release_trigger")))
+                .list().stream().collect(Collectors.toMap(BanTimeline::enforcementId, entry -> entry));
+    }
+
     public List<CaseRecords.Enforcement> enforcements(long caseId) {
         return jdbc.sql("""
                         select id, case_id, enforcement_id, action, target_type, target_id, basis_ref,
@@ -519,12 +537,25 @@ public class CaseLifecycleStore {
 
     /** Records that the original enforcement was reversed by an appeal resolution or a lift. */
     public void markEnforcementLifted(long caseId, String enforcementId, long managerId, String reason, Instant at) {
-        jdbc.sql("""
-                        update case_enforcement
-                           set lifted_at = ?, lifted_by = ?, lift_reason = ?
-                         where case_id = ? and enforcement_id = ? and lifted_at is null
-                        """)
-                .param(stamp(at)).param(managerId).param(reason).param(caseId).param(enforcementId).update();
+        markEnforcementLifted(caseId, enforcementId, managerId, reason, at, "manual");
+    }
+
+    public void markEnforcementLifted(long caseId, String enforcementId, long responsibleId, String reason,
+                                      Instant at, String trigger) {
+        int changed = jdbc.sql("""
+                update case_enforcement e
+                   set lifted_at = ?, lifted_by = ?, lift_reason = ?, release_trigger = ?
+                  from case_enforcement original
+                 where original.case_id = ? and original.enforcement_id = ?
+                   and e.case_id = original.case_id and e.lifted_at is null
+                   and (e.id = original.id or (original.action = 'restrict_account'
+                        and e.action = original.action and e.result_type = 'account_restriction'
+                        and e.target_id = original.target_id and e.result_id = original.result_id))
+                """).param(stamp(at)).param(responsibleId).param(reason).param(trigger)
+                .param(caseId).param(enforcementId).update();
+        if (changed == 0) {
+            throw new BusinessError("RESTRICTION_NOT_ACTIVE", 409, "处置已解除");
+        }
     }
 
     /** Lift facts when the enforcement was already reverted, used for idempotent replays. */

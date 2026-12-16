@@ -24,6 +24,7 @@ import io.github.iy88.project1.core.WriteExecutor;
 import io.github.iy88.project1.core.WriteTransaction;
 import io.github.iy88.project1.messaging.BusinessEventIntents;
 import io.github.iy88.project1.messaging.RealtimeEventSources;
+import io.github.iy88.project1.messaging.TaskSchedules;
 import io.github.iy88.project1.notification.application.NotificationApplication;
 import io.github.iy88.project1.notification.application.NotificationIntent;
 import io.github.iy88.project1.product.application.ProductDisplayRestrictions;
@@ -113,10 +114,10 @@ public class CaseHttpConfiguration {
                                           ProductRepository products, ProductInteractions comments,
                                           TradeReviewModeration reviews, TradePorts.Closure closures,
                                           TradePorts.CaseEnforcement trades, TradePorts.Participation participation,
-                                          ObjectProvider<Clock> clocks) {
+                                          ObjectProvider<Clock> clocks, TaskSchedules schedules) {
         var tradeHandler = new TradeCaseEnforcement(trades, participation);
         var subjectHandler = new SubjectCaseEnforcement(cases, targets, accounts, displays, products, comments,
-                closures, trades, participation, clocks.getIfAvailable(Clock::systemUTC));
+                closures, trades, participation, clocks.getIfAvailable(Clock::systemUTC), schedules);
         var contentHandler = new ContentCaseEnforcement(cases, targets, products, comments, reviews, trades);
         return new CoordinatingCaseEnforcement(tradeHandler, subjectHandler, contentHandler);
     }
@@ -245,6 +246,11 @@ public class CaseHttpConfiguration {
             BusinessEventIntents.messageCreated(transaction, recipients,
                     new RealtimeEventSources.ConversationRef(RealtimeEventSources.ConversationKind.CASE,
                             conversationId), message.id(), "message_created:case:" + message.id());
+        }
+
+        @Override
+        public void lock(WriteTransaction transaction, long conversationId) {
+            conversations.lockCase(transaction, conversationId);
         }
 
         @Override

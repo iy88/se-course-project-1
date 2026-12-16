@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { caseEvidenceFileHref } from "../api/cases";
+import BanDurationField from "./BanDurationField.vue";
 import { formatDateTime } from "../app/format";
 import type { DecisionDraft, DispositionChoice, EnforcementOption } from "./useCaseDecision";
 
@@ -80,7 +81,10 @@ const emit = defineEmits<{
           ><span>动作</span>
           <select
             v-model="instruction.option"
-            @change="instruction.targetId = ''"
+            @change="
+              instruction.targetId = '';
+              instruction.durationDays = null;
+            "
             :name="`action-${instruction.id}`"
             class="select"
           >
@@ -94,6 +98,10 @@ const emit = defineEmits<{
             </option>
           </select>
         </label>
+        <BanDurationField
+          v-if="enforcementOptions[instruction.option].action === 'restrict_account'"
+          v-model="instruction.durationDays"
+        />
         <p v-if="dispositionChoices[instruction.option].length === 1" class="muted">
           处置对象 · {{ dispositionChoices[instruction.option][0].label }}
         </p>

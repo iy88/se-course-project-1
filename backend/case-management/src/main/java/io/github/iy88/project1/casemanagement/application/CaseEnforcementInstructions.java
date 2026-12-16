@@ -52,7 +52,7 @@ final class CaseEnforcementInstructions {
                 }
             }
             list.add(new CaseRecords.EnforcementInstruction(UUID.randomUUID().toString(), item.action(),
-                    item.targetType(), item.targetId(), expected));
+                    item.targetType(), item.targetId(), expected, item.durationDays()));
         }
         return list;
     }

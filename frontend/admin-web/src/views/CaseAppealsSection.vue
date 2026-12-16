@@ -6,6 +6,7 @@ import {
   type CaseReplacementEnforcement,
   type PendingCaseAppeal,
 } from "../api/cases";
+import BanDurationField from "./BanDurationField.vue";
 import { formatDateTime } from "../app/format";
 import type { IdempotencyKeys } from "../app/keys";
 import { problemMessage } from "../app/problems";
@@ -78,7 +79,7 @@ function appealReplacementOptions(
   return props.enforcementOptions.filter(
     (option) =>
       option.target === original.target_type &&
-      option.action !== original.action &&
+      (option.action !== original.action || option.action === "restrict_account") &&
       !liftActions.has(option.action),
   );
 }
@@ -98,6 +99,10 @@ function appealReplacement(
       action: option.action,
       target_type: original.target_type,
       target_id: original.target_id,
+      duration_days:
+        option.action === "restrict_account" && typeof draft.durationDays === "number"
+          ? draft.durationDays
+          : undefined,
       expected_result:
         option.action === "adjust_trade_status" ? draft.replacementExpected : undefined,
     },
@@ -172,7 +177,7 @@ async function resolveAppeal(appeal: PendingCaseAppeal, draft: AppealDraft): Pro
       @submit.prevent="resolveAppeal(appeal, draft)"
     >
       <p>账户 #{{ appeal.related_account_id }} · {{ formatDateTime(appeal.submitted_at) }}</p>
-      <fieldset class="stack">
+      <fieldset class="stack" @change="draft.durationDays = null">
         <legend>处理结果</legend>
         <label>
           <input
@@ -217,7 +222,10 @@ async function resolveAppeal(appeal: PendingCaseAppeal, draft: AppealDraft): Pro
           name="original_enforcement_id"
           class="select"
           required
-          @change="draft.replacementAction = ''"
+          @change="
+            draft.replacementAction = '';
+            draft.durationDays = null;
+          "
         >
           <option value="" disabled>请选择原处置</option>
           <option
@@ -237,6 +245,7 @@ async function resolveAppeal(appeal: PendingCaseAppeal, draft: AppealDraft): Pro
           <select
             v-model="draft.replacementAction"
             name="replacement_action"
+            @change="draft.durationDays = null"
             class="select"
             required
           >
@@ -256,6 +265,10 @@ async function resolveAppeal(appeal: PendingCaseAppeal, draft: AppealDraft): Pro
         >
           该原处置暂不支持调整，请选择撤销或维持。
         </p>
+        <BanDurationField
+          v-if="draft.replacementAction === 'restrict_account'"
+          v-model="draft.durationDays"
+        />
         <label v-if="draft.replacementAction === 'adjust_trade_status'" class="field">
           <span>目标状态</span>
           <select

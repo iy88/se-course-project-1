@@ -8,15 +8,11 @@ import io.github.iy88.project1.api.account.AccountCookies;
 import io.github.iy88.project1.casemanagement.CaseVocabulary;
 import io.github.iy88.project1.casemanagement.application.CaseApplication;
 import io.github.iy88.project1.casemanagement.application.CaseCommands;
-import io.github.iy88.project1.casemanagement.application.CasePorts;
 import io.github.iy88.project1.casemanagement.application.CaseQueries;
-import io.github.iy88.project1.casemanagement.application.CaseRecords;
 import io.github.iy88.project1.casemanagement.persistence.CaseLifecycleStore;
 import io.github.iy88.project1.conversation.application.ConversationQueries;
 import io.github.iy88.project1.core.BusinessError;
 import io.github.iy88.project1.core.ExecutionContext;
-import io.github.iy88.project1.core.LockPlan;
-import io.github.iy88.project1.core.WriteTransaction;
 import io.github.iy88.project1.product.application.CaseCommentAccess;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -30,9 +26,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -43,11 +37,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.PropertiesPropertySource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
@@ -59,11 +50,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Real PostgreSQL/Spring integration of the case lifecycle: claim competition, inquiry thread,
  * decision with a subject execution, appeal blocking the close, archival and anonymous publication.
- *
- * <p>The subject execution port is replaced with a deterministic fake because account/product
- * execution belongs to S4-01 (#81); every other dependency (accounts, case tables, conversation,
- * notifications, files, transactions) is the production implementation against an isolated
- * database. The database is migrated by the handover script and dropped after the run.</p>
  */
 class CaseLifecycleIT {
     private static final UUID RUN_ID = UUID.randomUUID();
@@ -94,7 +80,7 @@ class CaseLifecycleIT {
         properties.setProperty("ACCOUNT_ENTRY_SIGNING_KEY", "case-it-entry-signing-key-0123456789abcdef");
         properties.setProperty("ACCOUNT_ENTRY_KEY_VERSION", "it-v1");
         properties.setProperty("project1.case.appealWindowSeconds", "86400");
-        var application = new SpringApplication(BackendAppApplication.class, Fixtures.class);
+        var application = new SpringApplication(BackendAppApplication.class);
         application.addInitializers(context -> context.getEnvironment().getPropertySources()
                 .addFirst(new PropertiesPropertySource("case-it", properties)));
         app = application.run("--spring.profiles.active=infrastructure", "--server.port=0",
@@ -121,7 +107,7 @@ class CaseLifecycleIT {
     @Test
     void claimCompetitionInquiryDecisionAppealCloseAndPublication() throws Exception {
         long reporter = REPORTER.get();
-        long related = RELATED.get();
+        long related = account("decision-" + RUN_ID, "相关用户", "user");
         var report = cases.submit(context(reporter), "submit-1", new CaseCommands.Report(
                 new CaseCommands.Target("account", related, null, null), "虚假信息", "请核实", List.of()));
         long caseId = Long.parseLong(report.data().get("case_id").asString());
@@ -196,7 +182,6 @@ class CaseLifecycleIT {
                             failure -> assertThat(failure.code()).isEqualTo("BASIS_REQUIRED"));
         }
 
-        // Decision executes the subject fake, records the enforcement link and appeal eligibility.
         var decision = cases.decide(context(manager), "decision-1", caseId, new CaseCommands.Decision(
                 CaseVocabulary.VIOLATION, "认定违规", List.of("action:" + inquiryActionId,
                         "action:" + choices.get(1).path("action_id").asString(),
@@ -328,6 +313,8 @@ class CaseLifecycleIT {
                         List.of(new CaseCommands.Enforcement("restrict_account", "account", related2, null))));
         String enforcementId = decision.data().get("enforcements").get(0).get("enforcement_id").asString();
 
+        assertThat(db.sql("select count(*) from account_ban where case_id = ? and released_at is null")
+                .param(caseId).query(Long.class).single()).isOne();
         var lifted = cases.lift(context(MANAGER_1.get()), "lift-" + RUN_ID, caseId, enforcementId, "解除限制");
         assertThat(lifted.status()).isEqualTo(200);
         assertThat(lifted.data().get("restored_scope").get(0).asString()).isEqualTo("account:" + related2);
@@ -340,6 +327,8 @@ class CaseLifecycleIT {
                 "解除限制");
         assertThat(replayed.status()).isEqualTo(200);
         assertThat(replayed.data()).isEqualTo(lifted.data());
+        assertThat(db.sql("select released_by from account_ban where case_id = ?")
+                .param(caseId).query(Long.class).single()).isEqualTo(MANAGER_1.get());
         assertThatThrownBy(() -> cases.lift(context(MANAGER_1.get()), "lift-again-" + RUN_ID, caseId,
                 enforcementId, "再次解除"))
                 .isInstanceOfSatisfying(BusinessError.class,
@@ -723,6 +712,7 @@ class CaseLifecycleIT {
                 values (?, ?, ?, 'in_progress', now(), now(), now()) returning id
                 """).param(product).param(buyer).param(seller).query(Long.class).single();
 
+        db.sql("insert into trade_conversation (trade_id, created_at) values (?, now())").param(trade).update();
         long dispute = store.openTradeCase(CaseVocabulary.DISPUTE, trade, Instant.now());
         askBoth(dispute, "dispute", manager, buyer, seller);
         assertThat(queries.detail(context(buyer), dispute).path("pending_inquiries").valueStream()
@@ -790,7 +780,7 @@ class CaseLifecycleIT {
 
     private static void assertInquiryNotification(long caseId, long noticeId, String messageId) throws Exception {
         var accounts = app.getBean(AccountService.class);
-        var recipient = accounts.login("related-" + RUN_ID + "@example.invalid", PASSWORD);
+        var recipient = accounts.login("decision-" + RUN_ID + "@example.invalid", PASSWORD);
         var reporter = accounts.login("reporter-" + RUN_ID + "@example.invalid", PASSWORD);
         String path = "/account/notifications/" + noticeId;
         try (var http = HttpClient.newHttpClient()) {
@@ -929,47 +919,5 @@ class CaseLifecycleIT {
     private static ExecutionContext context(long accountId) {
         return new ExecutionContext(UUID.randomUUID(), ExecutionContext.ActorKind.ACCOUNT,
                 Long.toString(accountId), UUID.randomUUID(), null, 1L, "case-it");
-    }
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class Fixtures {
-        @Bean
-        @Primary
-        CasePorts.Enforcement fakeCaseEnforcement() {
-            return new CasePorts.Enforcement() {
-                @Override
-                public LockPlan plan(ExecutionContext context, long caseId,
-                                     List<CaseRecords.EnforcementInstruction> instructions) {
-                    return new LockPlan(Map.of(), Set.of());
-                }
-
-                @Override
-                public List<CaseRecords.EnforcementOutcome> execute(WriteTransaction transaction,
-                                                                    ExecutionContext context, long caseId,
-                                                                    String reason, String basisRef,
-                                                                    List<CaseRecords.EnforcementInstruction> items,
-                                                                    Instant occurredAt) {
-                    var outcomes = new ArrayList<CaseRecords.EnforcementOutcome>();
-                    for (var item : items) {
-                        outcomes.add(new CaseRecords.EnforcementOutcome(item.enforcementId(), item.action(),
-                                item.targetType(), item.targetId(), "account_restriction", item.targetId(),
-                                "applied", "active", "restricted", List.of(item.targetId()), occurredAt));
-                    }
-                    return outcomes;
-                }
-
-                @Override
-                public List<CaseRecords.EnforcementOutcome> reverse(WriteTransaction transaction,
-                                                                    ExecutionContext context, long caseId,
-                                                                    CaseRecords.Enforcement recorded,
-                                                                    String resolution, String basisRef,
-                                                                    String reason, Instant occurredAt) {
-                    return List.of(new CaseRecords.EnforcementOutcome(recorded.enforcementId() + "-lift",
-                            "lift_account_restriction", recorded.targetType(), recorded.targetId(),
-                            "account_restriction", recorded.targetId(), "applied", "restricted", "active",
-                            List.of(recorded.targetId()), occurredAt));
-                }
-            };
-        }
     }
 }

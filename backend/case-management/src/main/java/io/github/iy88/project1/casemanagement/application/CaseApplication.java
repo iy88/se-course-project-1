@@ -3,6 +3,7 @@ package io.github.iy88.project1.casemanagement.application;
 import io.github.iy88.project1.casemanagement.CaseSettings;
 import io.github.iy88.project1.casemanagement.CaseVocabulary;
 import io.github.iy88.project1.casemanagement.persistence.CaseLifecycleStore;
+import io.github.iy88.project1.core.BanReleaseAttribution;
 import io.github.iy88.project1.core.BusinessError;
 import io.github.iy88.project1.core.ExecutionContext;
 import io.github.iy88.project1.core.LockPlan;
@@ -591,7 +592,8 @@ public class CaseApplication {
             var replacements = adjust
                     ? CaseEnforcementInstructions.replacementInstructions(message, recorded)
                     : List.<CaseRecords.EnforcementInstruction>of();
-            if (replacements.stream().anyMatch(item -> recorded.action().equals(item.action()))) {
+            if (!"restrict_account".equals(recorded.action())
+                    && replacements.stream().anyMatch(item -> recorded.action().equals(item.action()))) {
                 throw new BusinessError("INPUT_INVALID", 422, "调整处置须给出新的处置动作");
             }
             var callbacks = enforcement.reverseLockCallbacks(transaction.context(), facts.caseId(), recorded,
@@ -795,6 +797,16 @@ public class CaseApplication {
             var seen = new TreeSet<Long>();
             for (var outcome : outcomes) {
                 recordOutcome(transaction, facts, outcome, manager, reason, basisRef, now);
+                if ("lift_account_restriction".equals(outcome.action())) {
+                    // A decision can apply and then lift a ban within the same batch.
+                    store.enforcements(facts.caseId()).stream()
+                            .filter(item -> "restrict_account".equals(item.action()) && item.liftedAt() == null
+                                    && item.targetId() == outcome.targetId()
+                                    && "account_restriction".equals(item.resultType())
+                                    && Objects.equals(item.resultId(), outcome.resultId()))
+                            .findFirst().ifPresent(item -> store.markEnforcementLifted(facts.caseId(),
+                                    item.enforcementId(), manager, reason, now));
+                }
                 for (long accountId : outcome.affectedAccountIds()) {
                     ensureParticipantFollowUp(transaction, facts.caseId(), accountId, seen, basisRef, now);
                 }
@@ -992,6 +1004,79 @@ public class CaseApplication {
 
     // ------------------------------------------------------------------ lift
 
+    public LockPlan releasePlan(ExecutionContext context, long caseId, String enforcementId) {
+        var facts = store.find(caseId).orElseThrow(CaseApplication::notVisible);
+        var recorded = requireRecorded(caseId, enforcementId);
+        var resources = new TreeSet<LockPlan.Key>();
+        resources.add(CaseLifecycleStore.lockKey(facts.caseId()));
+        addCaseThreadLocks(facts.caseId(), resources);
+        var accounts = new TreeMap<Long, LockPlan.AccountMode>();
+        for (long accountId : targets.relatedAccountIds(facts)) {
+            accounts.put(accountId, LockPlan.AccountMode.SHARED);
+        }
+        var plan = new LockPlan(accounts, resources);
+        if (enforcement != null) {
+            plan = plan.merge(enforcement.reversePlan(context, facts.caseId(), recorded, "revoke"));
+        }
+        return plan;
+    }
+
+    public void lockForExpiry(WriteTransaction transaction, CaseRecords.Enforcement recorded) {
+        long caseId = recorded.caseId();
+        var subjects = enforcement.reverseLockCallbacks(transaction.context(), caseId, recorded, "revoke");
+        subjects.merge(SubjectPlan.resource(CaseLifecycleStore.lockKey(caseId),
+                tx -> store.requireLocked(tx, caseId))).acquire(transaction);
+        var conversations = new TreeSet<Long>();
+        for (long accountId : store.relatedAccountIds(caseId)) {
+            threads.findConversation(caseId, accountId).ifPresent(conversations::add);
+        }
+        conversations.forEach(id -> threads.lock(transaction, id));
+    }
+
+    /** The worker has locked and validated both the original ban and its task lease. */
+    public void expire(WriteTransaction transaction, CaseRecords.Enforcement recorded, BanReleaseAttribution ban,
+                       LockPlan.Key taskKey, Instant scheduledAt, Instant now) {
+        transaction.requireLocked(taskKey);
+        transaction.requireLocked(CaseLifecycleStore.lockKey(ban.caseId()));
+        if (taskKey.domain() != LockPlan.Domain.TASK || ban.trigger() != BanReleaseAttribution.Trigger.EXPIRY) {
+            throw new IllegalStateException("Expected a leased ban expiry");
+        }
+        ban.requireActor(transaction.context());
+        var facts = store.requireLocked(transaction, ban.caseId());
+        release(transaction, facts, recorded, ban.responsibleAccountId(), "封禁期限届满", now, ban, scheduledAt);
+    }
+
+    private List<CaseRecords.EnforcementOutcome> release(WriteTransaction transaction, CaseRecords.Facts facts,
+                                                         CaseRecords.Enforcement recorded, long responsible,
+                                                         String reason, Instant now, BanReleaseAttribution expiry,
+                                                         Instant scheduledAt) {
+        long caseId = facts.caseId();
+        String basis = "case:" + caseId;
+        var outcomes = expiry == null
+                ? enforcement.reverse(transaction, transaction.context(), caseId, recorded, "revoke", basis, reason, now)
+                : enforcement.reverseBan(transaction, recorded, expiry, basis, reason, now);
+        recordReversal(transaction, facts, outcomes, responsible, reason, now);
+        if (expiry == null) {
+            store.markEnforcementLifted(caseId, recorded.enforcementId(), responsible, reason, now);
+            audit(transaction, LIFT, caseId, responsible);
+        } else {
+            store.markEnforcementLifted(caseId, recorded.enforcementId(), responsible, reason, now, "expiry");
+            var auditFacts = json.createObjectNode().put("case_id", caseId)
+                    .put("enforcement_id", recorded.enforcementId()).put("ban_id", expiry.banId())
+                    .put("authorizer_account_id", responsible).put("scheduled_at", scheduledAt.toString())
+                    .put("executed_at", now.toString());
+            transaction.audit("case.enforcement.expire", new ResourceRef("case", caseId),
+                    new ResourceRef("account_ban", expiry.banId()), auditFacts);
+        }
+        store.addAction(new CaseRecords.Action(0, caseId, CaseVocabulary.ACTION_LIFT,
+                expiry == null ? CaseVocabulary.ACTOR_MANAGER : CaseVocabulary.ACTOR_SYSTEM,
+                expiry == null ? responsible : null, now, null, null, null, null, null, reason,
+                basisJson(List.of(reason))));
+        store.touch(caseId, now);
+        archiveIfFullyReverted(transaction, facts, responsible, now);
+        return outcomes;
+    }
+
     private final class LiftUseCase implements WriteExecutor.UseCase<LiftRequest, LiftRequest> {
         @Override
         public JsonNode digestInput(LiftRequest request) {
@@ -1004,20 +1089,7 @@ public class CaseApplication {
 
         @Override
         public LockPlan prepare(ExecutionContext context, LiftRequest request) {
-            var facts = store.find(request.caseId()).orElseThrow(CaseApplication::notVisible);
-            var recorded = requireRecorded(request.caseId(), request.enforcementId());
-            var resources = new TreeSet<LockPlan.Key>();
-            resources.add(CaseLifecycleStore.lockKey(facts.caseId()));
-            addCaseThreadLocks(facts.caseId(), resources);
-            var accounts = new TreeMap<Long, LockPlan.AccountMode>();
-            for (long accountId : targets.relatedAccountIds(facts)) {
-                accounts.put(accountId, LockPlan.AccountMode.SHARED);
-            }
-            var plan = new LockPlan(accounts, resources);
-            if (enforcement != null) {
-                plan = plan.merge(enforcement.reversePlan(context, facts.caseId(), recorded, "revoke"));
-            }
-            return plan;
+            return releasePlan(context, request.caseId(), request.enforcementId());
         }
 
         @Override
@@ -1061,17 +1133,7 @@ public class CaseApplication {
                 throw new BusinessError("DEPENDENCY_UNAVAILABLE", 503, "解除须由处置执行提供");
             }
             Instant now = now();
-            String basisRef = "case:" + facts.caseId();
-            var outcomes = enforcement.reverse(transaction, transaction.context(), facts.caseId(), recorded,
-                    "revoke", basisRef, reason, now);
-            recordReversal(transaction, facts, outcomes, manager, reason, now);
-            store.markEnforcementLifted(facts.caseId(), request.enforcementId(), manager, reason, now);
-            store.addAction(new CaseRecords.Action(0, facts.caseId(), CaseVocabulary.ACTION_LIFT,
-                    CaseVocabulary.ACTOR_MANAGER, manager, now, null, null, null, null, null, reason,
-                    basisJson(List.of(reason))));
-            store.touch(facts.caseId(), now);
-            audit(transaction, "case.enforcement.lift", facts.caseId(), manager);
-            archiveIfFullyReverted(transaction, facts, manager, now);
+            var outcomes = release(transaction, facts, recorded, manager, reason, now, null, null);
             var lifted = store.lift(facts.caseId(), request.enforcementId())
                     .orElse(new CaseRecords.Lift(now, manager));
             return lifted(recorded, lifted, outcomes);

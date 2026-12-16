@@ -103,7 +103,17 @@ public final class CaseCommands {
         }
     }
 
-    public record Enforcement(String action, String targetType, long targetId, String expectedResult) {
+    public record Enforcement(String action, String targetType, long targetId, String expectedResult,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) Integer durationDays) {
+        public Enforcement(String action, String targetType, long targetId, String expectedResult) {
+            this(action, targetType, targetId, expectedResult, null);
+        }
+
+        public Enforcement {
+            if (durationDays != null && (durationDays <= 0 || !"restrict_account".equals(action))) {
+                throw new BusinessError("INPUT_INVALID", 422, "仅账户封禁可指定正整数天数");
+            }
+        }
     }
 
     public record Publish(String summary, String reason) {

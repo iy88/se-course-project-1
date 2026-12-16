@@ -9,6 +9,7 @@ export interface AppealDraft {
   originalId: string;
   replacementAction: string;
   replacementExpected: string;
+  durationDays: number | "" | null;
 }
 
 export interface AppealDraftEntry {
@@ -45,5 +46,6 @@ function emptyAppealDraft(): AppealDraft {
     originalId: "",
     replacementAction: "",
     replacementExpected: "terminated",
+    durationDays: null,
   };
 }

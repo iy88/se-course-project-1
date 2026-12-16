@@ -3,6 +3,7 @@ package io.github.iy88.project1.api.cases;
 import io.github.iy88.project1.casemanagement.application.CasePorts;
 import io.github.iy88.project1.casemanagement.application.CaseRecords;
 import io.github.iy88.project1.casemanagement.application.SubjectPlan;
+import io.github.iy88.project1.core.BanReleaseAttribution;
 import io.github.iy88.project1.core.ExecutionContext;
 import io.github.iy88.project1.core.LockPlan;
 import io.github.iy88.project1.core.WriteTransaction;
@@ -104,6 +105,14 @@ final class CoordinatingCaseEnforcement implements CasePorts.Enforcement {
             return subjects.reverse(transaction, caseId, recorded, basisRef, reason, occurredAt);
         }
         return trades.reverse(transaction, context, caseId, recorded, resolution, basisRef, reason, occurredAt);
+    }
+
+    @Override
+    public List<CaseRecords.EnforcementOutcome> reverseBan(WriteTransaction transaction,
+                                                           CaseRecords.Enforcement recorded,
+                                                           BanReleaseAttribution release, String basisRef,
+                                                           String reason, Instant occurredAt) {
+        return subjects.reverseBan(transaction, recorded, release, basisRef, reason, occurredAt);
     }
 
     @Override

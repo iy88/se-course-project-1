@@ -81,8 +81,11 @@ public class CaseController {
     }
 
     private static ResponseEntity<JsonNode> write(WriteResult<?> result) {
-        return ResponseEntity.status(result.status()).cacheControl(CacheControl.noStore())
-                .body((JsonNode) result.data());
+        var response = ResponseEntity.status(result.status()).cacheControl(CacheControl.noStore());
+        if (result.replayed()) {
+            response.header("X-Idempotent-Replay", "true");
+        }
+        return response.body((JsonNode) result.data());
     }
 
     private static ResponseEntity<JsonNode> ok(JsonNode body) {

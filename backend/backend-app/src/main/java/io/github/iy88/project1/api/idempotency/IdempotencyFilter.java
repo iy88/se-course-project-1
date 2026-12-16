@@ -49,6 +49,9 @@ public class IdempotencyFilter extends OncePerRequestFilter {
     private static final Set<String> SAFE = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
     private static final Pattern REVIEW_WRITES = Pattern.compile(
             "/api/v1/admin/(cases/[^/]+/claim|product-reviews/[^/]+/decision)");
+    // Case writes authorize replays and digest the typed command (omitted and null duration are identical).
+    private static final Pattern CASE_ENFORCEMENT_WRITES = Pattern.compile(
+            "/api/v1/(admin/cases/[^/]+/(decisions|enforcements/[^/]+/lift)|cases/[^/]+/messages)");
     private static final Pattern TRADE_REVIEW_WRITE = Pattern.compile("/api/v1/trades/[^/]+/reviews");
     private static final Pattern PRODUCT_OFF_SHELF_WRITE = Pattern.compile("/api/v1/products/\\d+/off-shelf");
     private static final Pattern NOTIFICATION_READ = Pattern.compile("/api/v1/account/notifications/[^/]+/read");
@@ -116,6 +119,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         return !path.startsWith("/api/v1/")
                 || SAFE.contains(method)
                 || ("POST".equals(method) && (REVIEW_WRITES.matcher(path).matches()
+                        || CASE_ENFORCEMENT_WRITES.matcher(path).matches()
                         || TRADE_REVIEW_WRITE.matcher(path).matches()
                         || PRODUCT_OFF_SHELF_WRITE.matcher(path).matches()))
                 || ("PUT".equals(method) && NOTIFICATION_READ.matcher(path).matches());

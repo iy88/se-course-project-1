@@ -131,14 +131,7 @@ export interface ManagementCaseDetail {
     occurred_at: string;
     actor_kind: string;
   }[];
-  enforcements: {
-    enforcement_id: string;
-    action: string;
-    result_status: string;
-    current_state: string | null;
-    /** Management viewpoint only; true when API-CASE-008 can lift this enforcement. */
-    can_lift?: boolean;
-  }[];
+  enforcements: components["schemas"]["CaseEnforcementView"][];
 }
 
 export interface LiftEnforcementResult {
@@ -155,6 +148,7 @@ export interface CaseEnforcementInput {
   target_type: string;
   target_id: string;
   expected_result?: string;
+  duration_days?: number | null;
 }
 
 export interface CaseThreadPage {
@@ -245,12 +239,7 @@ export interface CaseManagementWrites {
 export type AppealResolution = "uphold" | "revoke" | "adjust";
 
 /** Replacement item uses the same fields as an API-CASE-007 decision enforcement. */
-export interface CaseReplacementEnforcement {
-  action: string;
-  target_type: string;
-  target_id: string;
-  expected_result?: string;
-}
+export type CaseReplacementEnforcement = CaseEnforcementInput;
 
 /**
  * Resolves one pending appeal. A revoke or adjust names the manager-selected original execution;
