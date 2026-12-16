@@ -10,6 +10,7 @@ import { formatDateTime } from "../../app/format";
 import { useToastStore } from "../../app/toast";
 import { problemMessage } from "../../app/problems";
 import { clearSession, session } from "../../app/session";
+import { resetEntryContext } from "../../app/entry";
 import { resetBadges } from "../../app/badges";
 import { resetRealtimeCursor } from "../../app/realtime";
 import AvatarBadge from "../../components/AvatarBadge.vue";
@@ -50,6 +51,9 @@ async function signOut(): Promise<void> {
   try {
     await logout();
     signOutDialog.value?.close();
+    // Signing out must drop the anonymous entry ticket as well; otherwise the next sign-in on this
+    // page would replay a token the server already replaced.
+    resetEntryContext();
     clearSession();
     resetRealtimeCursor();
     resetBadges();
