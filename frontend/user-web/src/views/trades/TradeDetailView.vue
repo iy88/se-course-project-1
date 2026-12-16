@@ -89,17 +89,24 @@ const cancellationIsMine = computed(
 const dispute = computed(() => trade.data.value?.dispute.open ?? null);
 const waits = computed(() => trade.data.value?.wait ?? null);
 const freeze = computed(() => trade.data.value?.freeze ?? null);
-/*
- * The server reports a suspended confirmation timer as `paused: true` with
- * `active: false`, so the two flags are mutually exclusive. A trade with neither
- * flag (in progress, disputed or frozen) has no timer and says so explicitly.
- */
 const timer = computed(() => tradeTimerState(waits.value));
-const noTimer = computed(
-  () =>
-    timer.value === "none" &&
-    ["in_progress", "disputed", "abnormal"].includes(trade.data.value?.status ?? ""),
+const remaining = ref(0);
+const remainingLabel = computed(() =>
+  remaining.value < 60 ? remaining.value + " 秒" : formatRemaining(remaining.value),
 );
+
+watch(waits, (wait, _previous, onCleanup) => {
+  remaining.value = wait?.remaining_seconds ?? 0;
+  if (tradeTimerState(wait) !== "running" || remaining.value <= 0) return;
+
+  // Measure elapsed time from the server snapshot, even after a background tab resumes.
+  const end = performance.now() + remaining.value * 1000;
+  const interval = window.setInterval(() => {
+    remaining.value = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+    if (remaining.value === 0) window.clearInterval(interval);
+  }, 1000);
+  onCleanup(() => window.clearInterval(interval));
+});
 
 watch(tradeId, () => {
   void trade.run();
@@ -270,21 +277,24 @@ function openConversation(): void {
           <span class="muted">创建于 {{ formatDateTime(trade.data.value.created_at) }}</span>
         </div>
         <p v-if="freeze?.active" class="banner banner--danger">
-          交易已被冻结：{{
-            freeze.items.map((item) => item.reason).join("；")
-          }}。冻结期间不能提交完成确认、发起争议或继续发送消息。
+          交易已被冻结<span v-if="freeze.items.length"
+            >：{{ freeze.items.map((item) => item.reason).join("；") }}</span
+          >。请在冻结解除后刷新，查看可用操作。
         </p>
-        <p v-if="timer === 'paused' && waits" class="banner banner--warn">
-          完成确认计时已暂停，剩余
-          {{ formatRemaining(waits.remaining_seconds) }}；相关处置完成并实际解除后继续计时。
+        <p v-if="timer === 'paused'" class="banner banner--warn">
+          完成确认计时已暂停，剩余 {{ remainingLabel }}。所有相关冻结解除后继续计时。
         </p>
-        <p v-else-if="timer === 'running' && waits" class="banner banner--info">
-          等待对方完成确认，剩余 {{ formatRemaining(waits.remaining_seconds) }}
-          <template v-if="waits.deadline_at"
+        <p v-else-if="timer === 'running'" class="banner banner--info">
+          完成确认计时中，剩余 {{ remainingLabel }}
+          <template v-if="waits?.deadline_at"
             >（截止 {{ formatDateTime(waits.deadline_at) }}）</template
           >
+          <template v-if="allowed.has('submit_confirmation')"
+            >。请核对交付和付款情况后确认。</template
+          >
+          <template v-else-if="selfConfirmed">。等待对方确认。</template>
         </p>
-        <p v-else-if="noTimer" class="muted">当前没有进行中的完成确认计时。</p>
+        <p v-else class="muted">当前没有进行中的完成确认计时。</p>
       </section>
 
       <section v-if="trade.data.value.status === 'pending_acceptance'" class="card">
@@ -405,14 +415,6 @@ function openConversation(): void {
             </button>
           </div>
         </div>
-        <p
-          v-else-if="
-            selfConfirmed && confirmations.length === 1 && trade.data.value.status === 'in_progress'
-          "
-          class="banner banner--info"
-        >
-          你已提交完成确认，等待对方确认。
-        </p>
       </section>
 
       <section

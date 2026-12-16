@@ -304,6 +304,10 @@ export class MockApi {
   offline = false;
   privateChatId: string | null = null;
 
+  setTradeDetail(detail: Partial<TradeView>): void {
+    this.trade = { ...this.trade, ...detail };
+  }
+
   get account(): AccountProfile {
     return this.primarySession.account;
   }
