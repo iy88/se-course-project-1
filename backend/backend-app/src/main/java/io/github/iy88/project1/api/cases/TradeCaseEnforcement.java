@@ -20,7 +20,7 @@ import java.util.TreeSet;
  * trade facts and the trade-owned downstream effects. Account, product, content and evaluation
  * actions remain with their own modules.
  */
-final class TradeCaseEnforcement implements CasePorts.Enforcement {
+final class TradeCaseEnforcement implements CasePorts.SubjectEnforcement {
     private static final Set<String> SUPPORTED = Set.of("freeze_trade", "lift_trade_freeze",
             "adjust_trade_status");
 

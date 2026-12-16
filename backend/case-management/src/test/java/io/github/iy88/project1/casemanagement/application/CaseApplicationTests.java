@@ -37,6 +37,33 @@ import static org.mockito.Mockito.when;
 
 /** Lifecycle rules of reports, claims, inquiries, appeals, decisions and closing. */
 class CaseApplicationTests {
+    private abstract static class DecisionEnforcement implements CasePorts.Enforcement {
+        @Override
+        public SubjectPlan lockCallbacks(ExecutionContext context, long caseId,
+                                         List<CaseRecords.EnforcementInstruction> instructions) {
+            return SubjectPlan.empty();
+        }
+
+        @Override
+        public LockPlan reversePlan(ExecutionContext context, long caseId, CaseRecords.Enforcement recorded,
+                                    String resolution) {
+            return new LockPlan(Map.of(), Set.of());
+        }
+
+        @Override
+        public SubjectPlan reverseLockCallbacks(ExecutionContext context, long caseId,
+                                                CaseRecords.Enforcement recorded, String resolution) {
+            return SubjectPlan.empty();
+        }
+
+        @Override
+        public List<CaseRecords.EnforcementOutcome> reverseBan(WriteTransaction transaction,
+                CaseRecords.Enforcement recorded, io.github.iy88.project1.core.BanReleaseAttribution release,
+                String basisRef, String reason, Instant occurredAt) {
+            throw new AssertionError("Unexpected expiry in a manual decision");
+        }
+    }
+
     private static final long REPORTER = 11L;
     private static final long RELATED = 21L;
     private static final long MANAGER = 31L;
@@ -216,7 +243,7 @@ class CaseApplicationTests {
     void appealRevocationUsesTheExecutionPortAndLiftsTheRecordedEnforcement() {
         var recorded = new CaseRecords.Enforcement("enf-1", CASE_ID, "freeze_trade", "trade", 900L, "case:41",
                 MANAGER, NOW, "trade", 900L, "applied", "active", "frozen", List.of(RELATED), null, null, NOW, null);
-        var reversing = new CasePorts.Enforcement() {
+        var reversing = new DecisionEnforcement() {
             @Override
             public LockPlan plan(ExecutionContext context, long caseId,
                                  List<CaseRecords.EnforcementInstruction> instructions) {
@@ -459,7 +486,7 @@ class CaseApplicationTests {
     }
 
     private static CasePorts.Enforcement adjusting() {
-        return new CasePorts.Enforcement() {
+        return new DecisionEnforcement() {
             @Override
             public LockPlan plan(ExecutionContext context, long caseId,
                                  List<CaseRecords.EnforcementInstruction> instructions) {
@@ -560,7 +587,7 @@ class CaseApplicationTests {
 
     @Test
     void liftReversesTheRecordedEnforcementAndReportsTheRestoredScope() {
-        var reversing = new CasePorts.Enforcement() {
+        var reversing = new DecisionEnforcement() {
             @Override
             public LockPlan plan(ExecutionContext context, long caseId,
                                  List<CaseRecords.EnforcementInstruction> instructions) {

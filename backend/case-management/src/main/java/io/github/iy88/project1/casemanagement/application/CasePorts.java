@@ -2,7 +2,6 @@ package io.github.iy88.project1.casemanagement.application;
 
 import io.github.iy88.project1.core.BanReleaseAttribution;
 import io.github.iy88.project1.core.ExecutionContext;
-import io.github.iy88.project1.core.BusinessError;
 import io.github.iy88.project1.core.LockPlan;
 import io.github.iy88.project1.core.ResourceRef;
 import io.github.iy88.project1.core.WriteTransaction;
@@ -27,22 +26,16 @@ public final class CasePorts {
         /** Rejects unknown, missing, self or unauthorized targets with the named case errors. */
         void requireReportable(CaseCommands.Target target, long reporterAccountId);
 
-        default void captureReportSnapshot(long caseId, CaseCommands.Target target) {}
+        void captureReportSnapshot(long caseId, CaseCommands.Target target);
 
         /** Accounts that may be inquired and disposed for this case. */
         Set<Long> relatedAccountIds(CaseRecords.Facts facts);
 
-        default Map<Long, String> accountNames(Set<Long> ids) {
-            return Map.of();
-        }
+        Map<Long, String> accountNames(Set<Long> ids);
 
-        default Optional<ReportProduct> reportProduct(long caseId) {
-            return Optional.empty();
-        }
+        Optional<ReportProduct> reportProduct(long caseId);
 
-        default List<DispositionProduct> dispositionProducts(CaseRecords.Facts facts) {
-            return List.of();
-        }
+        List<DispositionProduct> dispositionProducts(CaseRecords.Facts facts);
 
         record DispositionProduct(long id, String title) {}
 
@@ -56,9 +49,7 @@ public final class CasePorts {
          * checked that the reader is the case's current manager; this method never resolves another
          * case's content. A missing snapshot means the target is not a readable content target.
          */
-        default Optional<TargetSnapshot> contentTarget(CaseRecords.Facts facts) {
-            return Optional.empty();
-        }
+        Optional<TargetSnapshot> contentTarget(CaseRecords.Facts facts);
 
         record TargetSnapshot(String targetType, long targetId, long authorAccountId, Long parentId, Long contextId,
                               String body, String state, Instant createdAt, boolean removed) {
@@ -110,9 +101,7 @@ public final class CasePorts {
 
     /** Case evidence files, registered through the shared file service. */
     public interface EvidenceFiles {
-        default Optional<String> contentType(long caseId, long fileId) {
-            return Optional.empty();
-        }
+        Optional<String> contentType(long caseId, long fileId);
 
         void lockFile(long fileId);
 
@@ -124,7 +113,15 @@ public final class CasePorts {
      * Subject execution for decided enforcement items. The adapter owns the subject locks and
      * returns the named outcome; the case store persists the links in the same transaction.
      */
-    public interface Enforcement {
+    public interface Enforcement extends SubjectEnforcement {
+        /** Reverses the original ban under a verified, server-side authorization. */
+        List<CaseRecords.EnforcementOutcome> reverseBan(WriteTransaction transaction,
+                                                        CaseRecords.Enforcement recorded,
+                                                        BanReleaseAttribution release, String basisRef,
+                                                        String reason, Instant occurredAt);
+    }
+
+    public interface SubjectEnforcement {
         LockPlan plan(ExecutionContext context, long caseId, List<CaseRecords.EnforcementInstruction> instructions);
 
         /**
@@ -134,49 +131,33 @@ public final class CasePorts {
          * through {@link LockPlan.Changed}, and acquires every key once in the public order. The
          * callbacks only lock rows and never mutate subject state.
          */
-        default SubjectPlan lockCallbacks(ExecutionContext context, long caseId,
-                                          List<CaseRecords.EnforcementInstruction> instructions) {
-            return SubjectPlan.empty();
-        }
+        SubjectPlan lockCallbacks(ExecutionContext context, long caseId,
+                                  List<CaseRecords.EnforcementInstruction> instructions);
 
         List<CaseRecords.EnforcementOutcome> execute(WriteTransaction transaction, ExecutionContext context,
                                                      long caseId, String reason, String basisRef,
                                                      List<CaseRecords.EnforcementInstruction> instructions,
                                                      Instant occurredAt);
 
-        /** Reverses the original ban under a verified, server-side authorization. */
-        default List<CaseRecords.EnforcementOutcome> reverseBan(WriteTransaction transaction,
-                                                                CaseRecords.Enforcement recorded,
-                                                                BanReleaseAttribution release, String basisRef,
-                                                                String reason, Instant occurredAt) {
-            throw new BusinessError("DEPENDENCY_UNAVAILABLE", 503, "账户封禁解除尚未启用");
-        }
-
         /** Reverses one recorded enforcement for an appeal or an explicit lift. */
-        default List<CaseRecords.EnforcementOutcome> reverse(WriteTransaction transaction,
-                                                             ExecutionContext context, long caseId,
-                                                             CaseRecords.Enforcement recorded, String resolution,
-                                                             String basisRef, String reason, Instant occurredAt) {
-            throw new BusinessError("DEPENDENCY_UNAVAILABLE", 503, "撤销或调整须由处置执行提供");
-        }
+        List<CaseRecords.EnforcementOutcome> reverse(WriteTransaction transaction,
+                                                     ExecutionContext context, long caseId,
+                                                     CaseRecords.Enforcement recorded, String resolution,
+                                                     String basisRef, String reason, Instant occurredAt);
 
         /**
          * Locks required by {@link #reverse}. The case lock is added by the caller; adapters add
          * subject locks in the public order so a reversal composes with the write transaction.
          */
-        default LockPlan reversePlan(ExecutionContext context, long caseId, CaseRecords.Enforcement recorded,
-                                     String resolution) {
-            return new LockPlan(Map.of(), Set.of());
-        }
+        LockPlan reversePlan(ExecutionContext context, long caseId, CaseRecords.Enforcement recorded,
+                             String resolution);
 
         /**
          * Row-lock callbacks for {@link #reverse}, using the same rule as
          * {@link #lockCallbacks}. A reversal without a callback cannot compose with the ordered
          * write transaction and must fail closed before any state changes.
          */
-        default SubjectPlan reverseLockCallbacks(ExecutionContext context, long caseId,
-                                                 CaseRecords.Enforcement recorded, String resolution) {
-            return SubjectPlan.empty();
-        }
+        SubjectPlan reverseLockCallbacks(ExecutionContext context, long caseId,
+                                         CaseRecords.Enforcement recorded, String resolution);
     }
 }
