@@ -34,6 +34,7 @@ class BanExpiryHttpIT {
     private static TaskWorker worker;
     private static Session manager;
     private static Session buyer;
+    private static long category;
     private Session seller;
     private long account;
     private long caseId;
@@ -47,6 +48,9 @@ class BanExpiryHttpIT {
         worker = http.app.getBean(TaskWorker.class);
         manager = http.account("manager", "manager");
         buyer = http.account("buyer", "user");
+        category = http.post(manager, "/admin/categories", """
+                {"name":"Expiry %s"}
+                """.formatted(http.key().substring(0, 8)), 201).path("id").asLong();
     }
 
     @AfterAll
@@ -252,7 +256,7 @@ class BanExpiryHttpIT {
     @Test
     void workerRetriesAfterProductFailureAndPreservesAttribution() throws Exception {
         long visibleProduct = product();
-        long trade = activeTrade(visibleProduct);
+        long trade = activeTrade();
         var task = timed();
         var path = liftPath();
         due(task);
@@ -280,7 +284,7 @@ class BanExpiryHttpIT {
                  where b.case_id = ? and b.applied_by = b.released_by and b.applied_by = r.released_by
                    and b.released_at = r.released_at and b.released_at >= b.expires_at
                    and a.actor_kind = 'system' and (a.facts->>'authorizer_account_id')::bigint = b.applied_by
-                """).param(caseId).query(Long.class).single()).isOne();
+                """).param(caseId).query(Long.class).single()).isEqualTo(2);
         assertThat(http.get(buyer, "/trades/" + trade, 200).at("/freeze/active").asBoolean(true)).isFalse();
         assertThat(http.get(buyer, "/products/" + visibleProduct, 200).path("id").asString())
                 .isEqualTo(Long.toString(visibleProduct));
@@ -435,10 +439,14 @@ class BanExpiryHttpIT {
         var stream = http.app.getBean(TaskStream.class);
         org.awaitility.Awaitility.await().until(() -> db.sql("select now() >= due_at from task_schedule where task_id = ?")
                 .param(first.id()).query(Boolean.class).single());
+        assertBanCases("active", firstCase, caseId);
+        assertBanCases("released");
         assertThat(http.get(manager, firstPath, 200).at("/enforcements/0/can_lift").asBoolean()).isTrue();
         assertThat(http.get(buyer, "/trades/" + trade, 200).at("/wait/remaining_seconds").asLong()).isEqualTo(remaining);
         stream.enqueueDue();
         stream.consume();
+        assertBanCases("active", caseId);
+        assertBanCases("released", firstCase);
         var partial = http.get(manager, firstPath, 200);
         assertThat(partial.at("/enforcements/0/release_trigger").asString()).isEqualTo("expiry");
         assertThat(partial.path("pending_appeals").size()).isOne();
@@ -455,6 +463,8 @@ class BanExpiryHttpIT {
         completed(second, "expiry");
         assertThat(http.get(buyer, "/products/" + pendingProduct, 200).path("id").asString())
                 .isEqualTo(Long.toString(pendingProduct));
+        assertBanCases("active");
+        assertBanCases("released", firstCase, caseId);
         var resumed = http.get(buyer, "/trades/" + trade, 200);
         assertThat(resumed.at("/freeze/active").asBoolean(true)).isFalse();
         assertThat(resumed.at("/wait/paused").asBoolean(true)).isFalse();
@@ -463,46 +473,50 @@ class BanExpiryHttpIT {
                 .isEqualTo("closed");
     }
 
-    private long product() {
-        return db.sql("""
-                insert into product(seller_account_id,title,description,price_cents,lifecycle_state)
-                values (?, 'expiry', 'fixture', 100, 'public') returning product_id
-                """).param(account).query(Long.class).single();
+    private long product() throws Exception {
+        var created = http.post(seller, "/products", """
+                {"title":"Expiry %s","description":"Ban expiry test","price_cents":100,"category_ids":["%d"]}
+                """.formatted(http.key().substring(0, 8), category), 201);
+        long id = created.path("id").asLong();
+        var pending = http.get(seller, "/products/" + id, 200).path("pending_review");
+        http.post(manager, "/admin/cases/" + pending.path("case_id").asLong() + "/claim", null, 200);
+        http.post(manager, "/admin/product-reviews/" + pending.path("audit_id").asLong() + "/decision", """
+                {"decision":"approved","reason":"Reviewed","banned_item_ids":[]}
+                """, 200);
+        assertThat(http.get(buyer, "/products/" + id, 200).path("lifecycle_state").asString()).isEqualTo("public");
+        return id;
     }
 
-    private long tradeWithWait() {
-        long product = product();
-        long trade = activeTrade(product);
-        var buyerId = http.accountId(buyer);
-        db.sql("update product set lifecycle_state = 'in_trade', occupied_by_trade_id = ? where product_id = ?")
-                .param(trade).param(product).update();
-        long agreement = db.sql("""
-                insert into agreement_version
-                    (trade_id, version_no, status, proposed_by, delivery_at, delivery_place_text,
-                     delivery_method, amount_cents, payment_method, payment_timing, proposed_at, business_event_id)
-                values (?, 1, 'effective', ?, now(), 'place', 'face_to_face', 100,
-                        'offline', 'on_delivery', now(), gen_random_uuid()) returning id
-                """).param(trade).param(buyerId).query(Long.class).single();
-        db.sql("update trade set active_agreement_id = ? where id = ?").param(agreement).param(trade).update();
-        db.sql("""
-                insert into trade_confirmation (trade_id, agreement_id, confirmer_id, submitted_at, business_event_id)
-                values (?, ?, ?, now() - interval '1 day', gen_random_uuid())
-                """).param(trade).param(agreement).param(buyerId).update();
-        db.sql("""
-                insert into confirmation_wait
-                    (trade_id, started_at, active_since, accumulated_seconds, wait_seconds, policy_version)
-                values (?, now() - interval '1 day', now(), 86400, 604800, 's2-v1')
-                """).param(trade).update();
+    private long activeTrade() throws Exception {
+        var request = http.post(buyer, "/products/" + product() + "/purchase-requests",
+                "{\"expected_product_version\":1}", 201);
+        long trade = request.path("id").asLong();
+        http.post(seller, "/trades/" + trade + "/accept",
+                "{\"expected_version\":" + request.path("version").asInt() + "}", 200);
         return trade;
     }
 
-    private long activeTrade(long product) {
-        long trade = db.sql("""
-                insert into trade(product_id,buyer_id,seller_id,status,requested_at,responded_at,created_at,updated_at)
-                values (?,?,?,'in_progress',now(),now(),now(),now()) returning id
-                """).param(product).param(http.accountId(buyer)).param(account).query(Long.class).single();
-        db.sql("insert into trade_conversation(trade_id, created_at) values (?, now())").param(trade).update();
+    private long tradeWithWait() throws Exception {
+        long trade = activeTrade();
+        String path = "/trades/" + trade;
+        int version = http.get(seller, path, 200).path("version").asInt();
+        var proposal = http.post(seller, path + "/agreements", """
+                {"delivery_at":"%s","delivery_place_text":"place","delivery_method":"face_to_face",
+                 "amount_cents":100,"payment_method":"offline","payment_timing":"on_delivery","expected_version":%d}
+                """.formatted(Instant.now().truncatedTo(ChronoUnit.SECONDS), version), 201);
+        version = http.get(buyer, path, 200).path("version").asInt();
+        http.post(buyer, path + "/agreements/" + proposal.at("/agreement/id").asLong() + "/decisions",
+                "{\"decision\":\"accept\",\"expected_version\":" + version + "}", 200);
+        version = http.get(buyer, path, 200).path("version").asInt();
+        http.post(buyer, path + "/completion-confirmations", "{\"expected_version\":" + version + "}", 201);
         return trade;
+    }
+
+    private void assertBanCases(String status, Long... expected) throws Exception {
+        var page = http.get(manager, "/management/users/" + account + "/ban-cases?status=" + status, 200);
+        assertThat(page.path("total").asLong()).isEqualTo(expected.length);
+        assertThat(page.path("items").values()).extracting(row -> row.path("case_id").asLong())
+                .containsExactlyInAnyOrder(expected);
     }
 
     static class Failures {
