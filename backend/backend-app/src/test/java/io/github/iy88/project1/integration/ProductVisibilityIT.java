@@ -283,13 +283,22 @@ class ProductVisibilityIT {
         }
     }
 
-    private static List<String> sellerPageIds(int page, int pageSize) {
-        return products.publicProductsBySeller(sellerId, page, pageSize).items().stream()
-                .map(ProductService.ProductSummary::id).toList();
+    private static List<String> sellerPageIds(int page, int pageSize) throws Exception {
+        var expected = products.publicProductsBySeller(sellerId, page, pageSize);
+        var body = http.get(viewer, "/sellers/" + sellerId + "?page=" + page + "&page_size=" + pageSize, 200);
+        assertThat(body.at("/ban/is_banned").asBoolean()).isFalse();
+        assertThat(body.at("/ban/has_ban_history").asBoolean()).isFalse();
+        var result = body.path("products");
+        assertThat(result.path("page").asInt()).isEqualTo(page);
+        assertThat(result.path("page_size").asInt()).isEqualTo(pageSize);
+        assertThat(result.path("total").asLong()).isEqualTo(expected.total());
+        var ids = result.path("items").valueStream().map(item -> item.path("id").asString()).toList();
+        assertThat(ids).containsExactlyElementsOf(expected.items().stream().map(ProductService.ProductSummary::id).toList());
+        return ids;
     }
 
-    private static long sellerPageTotal() {
-        return products.publicProductsBySeller(sellerId, 1, 2).total();
+    private static long sellerPageTotal() throws Exception {
+        return http.get(viewer, "/sellers/" + sellerId + "?page_size=2", 200).at("/products/total").asLong();
     }
 
     private static List<String> directoryIds() throws Exception {
@@ -298,6 +307,7 @@ class ProductVisibilityIT {
         for (JsonNode item : body.path("items")) {
             ids.add(item.path("id").asString());
         }
+        assertThat(body.required("total").asLong()).isEqualTo(ids.size());
         return ids;
     }
 

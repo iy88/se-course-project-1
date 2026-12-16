@@ -151,11 +151,18 @@ function remember(entry: ConversationEntry, branch: ConversationBranch): void {
       <ul class="rows">
         <li v-for="entry in list.items.value" :key="entry.peer.account_id" class="entry">
           <header class="entry__head">
-            <AvatarBadge
-              :display-name="entry.peer.display_name"
-              :url="entry.peer.avatar_url"
-              size="md"
-            />
+            <RouterLink
+              :to="{ name: 'seller-profile', params: { accountId: entry.peer.account_id } }"
+              class="entry__avatar"
+              :aria-label="`查看 ${entry.peer.display_name} 的卖家主页`"
+              @click.stop
+            >
+              <AvatarBadge
+                :display-name="entry.peer.display_name"
+                :url="entry.peer.avatar_url"
+                size="md"
+              />
+            </RouterLink>
             <span class="entry__name">{{ entry.peer.display_name }}</span>
           </header>
           <ul class="branches">
@@ -245,6 +252,16 @@ function remember(entry: ConversationEntry, branch: ConversationBranch): void {
 .entry__name {
   font-weight: 600;
   font-size: 0.875rem;
+}
+
+.entry__avatar {
+  display: inline-flex;
+  border-radius: 50%;
+}
+
+.entry__avatar:hover {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .branches {
