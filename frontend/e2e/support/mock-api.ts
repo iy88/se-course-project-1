@@ -302,6 +302,11 @@ export class MockApi {
 
   unreadCount = 2;
   offline = false;
+  privateChatId: string | null = null;
+
+  setTradeDetail(detail: Partial<TradeView>): void {
+    this.trade = { ...this.trade, ...detail };
+  }
 
   get account(): AccountProfile {
     return this.primarySession.account;
@@ -553,6 +558,79 @@ export class MockApi {
             read_url_ttl_seconds: 600,
           },
         });
+      case "GET /sellers/1001": {
+        const page = Number(url.searchParams.get("page") ?? "1");
+        const pageSize = Number(url.searchParams.get("page_size") ?? "20");
+        const items =
+          page > 1
+            ? []
+            : Array.from({ length: 20 }, (_, index) =>
+                productSummary(
+                  productFixture({ id: String(4100 + index), title: `卖家商品 ${index + 1}` }),
+                ),
+              );
+        return route.fulfill({
+          json: {
+            seller: { id: "1001", display_name: "卖家一号", avatar_url: null },
+            stats: {
+              completed_sale_count: 2,
+              effective_rating_count: 1,
+              average_rating: 5,
+              latest_rating: 5,
+            },
+            ban: { is_banned: false, has_ban_history: false },
+            products: { items, page, page_size: pageSize, total: 21 },
+            as_of: NOW,
+          },
+        });
+      }
+      case "GET /sellers/100":
+      case "GET /sellers/200":
+      case "GET /sellers/1002": {
+        const account = operation.endsWith("/100") ? buyerAccount() : sellerAccount();
+        const seller = operation.endsWith("/1002")
+          ? { id: "1002", display_name: "卖家二号", avatar_url: null }
+          : { id: account.account_id, display_name: account.display_name, avatar_url: null };
+        return route.fulfill({
+          json: {
+            seller,
+            stats: {
+              completed_sale_count: 0,
+              effective_rating_count: 0,
+              average_rating: null,
+              latest_rating: null,
+            },
+            ban: { is_banned: false, has_ban_history: false },
+            products: { items: [], page: 1, page_size: 20, total: 0 },
+            as_of: NOW,
+          },
+        });
+      }
+      case "GET /conversations": {
+        const branch = {
+          conversation_kind: "chat",
+          conversation_id: this.privateChatId,
+          unread_count: 0,
+          last_message_at: NOW,
+        };
+        const items = this.privateChatId ? [{ peer: sellerAccount(), branches: [branch] }] : [];
+        return route.fulfill({ json: { items, page: 1, page_size: 20, total: items.length } });
+      }
+      case "POST /conversations/private": {
+        const reused = this.privateChatId !== null;
+        this.privateChatId ??= "8002";
+        return route.fulfill({
+          json: {
+            conversation_kind: "chat",
+            conversation_id: this.privateChatId,
+            peer: sellerAccount(),
+            reused,
+          },
+        });
+      }
+      case "GET /conversations/chat/8001/messages":
+      case "GET /conversations/chat/8002/messages":
+        return route.fulfill({ json: { items: [], branch_status: "active" } });
       case "GET /products": {
         const keyword = url.searchParams.get("keyword");
         let products = [...this.products.values()].map(productSummary);

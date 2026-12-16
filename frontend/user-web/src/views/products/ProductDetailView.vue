@@ -266,7 +266,11 @@ async function confirmOffShelf(): Promise<void> {
               </span>
             </p>
 
-            <div class="seller">
+            <RouterLink
+              :to="{ name: 'seller-profile', params: { accountId: product.data.value.seller.id } }"
+              class="seller seller--link"
+              :aria-label="`查看 ${product.data.value.seller.display_name} 的卖家主页`"
+            >
               <AvatarBadge
                 :display-name="product.data.value.seller.display_name"
                 :url="product.data.value.seller.avatar_url"
@@ -276,7 +280,7 @@ async function confirmOffShelf(): Promise<void> {
                 <span>卖家</span>
                 <strong>{{ product.data.value.seller.display_name }}</strong>
               </span>
-            </div>
+            </RouterLink>
             <div v-if="!isOwner" class="seller-contact">
               <p class="muted">有疑问可直接私聊卖家；这里不会自动发送消息或创建购买请求。</p>
               <StartChatButton
@@ -685,6 +689,15 @@ async function confirmOffShelf(): Promise<void> {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--panel-soft);
+}
+
+.seller--link {
+  color: inherit;
+}
+
+.seller--link:hover {
+  text-decoration: none;
+  border-color: var(--brand);
 }
 
 .seller__copy {

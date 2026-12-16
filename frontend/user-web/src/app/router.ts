@@ -71,6 +71,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, backTo: "home", backLabel: "逛逛" },
   },
   {
+    path: "/sellers/:accountId",
+    name: "seller-profile",
+    component: () => import("../views/sellers/SellerProfileView.vue"),
+    meta: { requiresAuth: true, backTo: "home", backLabel: "逛逛" },
+  },
+  {
     path: "/products/:productId/edit",
     name: "product-edit",
     component: () => import("../views/products/ProductEditorView.vue"),
