@@ -48,6 +48,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -750,10 +751,8 @@ public class ProductService {
     }
 
     private List<ImageRef> images(long productId) {
-        boolean transactional = org.springframework.transaction.support.TransactionSynchronizationManager
-                .isActualTransactionActive();
-        if (transactional && !org.springframework.transaction.support.TransactionSynchronizationManager
-                .isCurrentTransactionReadOnly()) {
+        boolean transactional = TransactionSynchronizationManager.isActualTransactionActive();
+        if (transactional && !TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
             return List.of();
         }
         var target = new UploadRegistration.Target("product", productId);
@@ -771,7 +770,8 @@ public class ProductService {
     }
 
     private Map<Long, ImageRef> thumbnailImages(Map<Long, FileReferences.Reference> references) {
-        if (references.isEmpty()) {
+        boolean transactional = TransactionSynchronizationManager.isActualTransactionActive();
+        if (references.isEmpty() || (transactional && !TransactionSynchronizationManager.isCurrentTransactionReadOnly())) {
             return Map.of();
         }
         try {
@@ -782,8 +782,10 @@ public class ProductService {
                         for (var entry : references.entrySet()) {
                             var reference = entry.getValue();
                             try {
-                                var read = fileReads.prepare(reference.target(), reference.fileId(), objects,
-                                        () -> { });
+                                // Seller profiles and favorites already hold the snapshot that authorized the page.
+                                var read = transactional
+                                        ? fileReads.signInReadSnapshot(reference.target(), reference.fileId(), objects)
+                                        : fileReads.prepare(reference.target(), reference.fileId(), objects, () -> { });
                                 thumbnails.put(entry.getKey(), new ImageRef(Long.toString(reference.fileId()),
                                         read.url().toString(), read.expiresAt()));
                             } catch (RuntimeException unavailable) {

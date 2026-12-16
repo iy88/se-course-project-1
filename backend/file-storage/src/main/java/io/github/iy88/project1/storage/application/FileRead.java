@@ -37,7 +37,8 @@ public class FileRead {
     }
 
     /** Signs a reference already authorized by the caller within its consistent read snapshot. */
-    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    // An optional image may fail to sign after authorization without invalidating the caller's snapshot.
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true, noRollbackFor = OssFileObjects.Failure.class)
     public AuthorizedRead signInReadSnapshot(Target target, long fileId, OssFileObjects objects) {
         return sign(fileId, objects, references.readReferenced(target, fileId));
     }

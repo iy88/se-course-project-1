@@ -18,6 +18,7 @@ import io.github.iy88.project1.storage.persistence.FileRegistry;
 import io.github.iy88.project1.storage.persistence.UploadRegistration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -43,7 +44,8 @@ class FileReferenceCoverageIT {
 
     @BeforeAll
     static void start() throws Exception {
-        http = HttpItSupport.start("file-references");
+        // Presigning requires HTTPS but does not contact object storage.
+        http = HttpItSupport.start("file-references", Map.of("OSS_ENDPOINT", "https://oss-files.example.invalid"));
         owner = http.account("file-reference-owner", "user");
         other = http.account("file-reference-other", "user");
         registry = http.app.getBean(FileRegistry.class);
@@ -59,6 +61,50 @@ class FileReferenceCoverageIT {
     static void stop() {
         if (http != null) {
             http.close();
+        }
+    }
+
+    @Test
+    void catalogueCoverSurvivesAReadOnlyFavouriteSnapshot() throws Exception {
+        String title = "Cover " + RUN;
+        long productId = product(owner, title);
+        long sellerId = http.accountId(owner);
+        var target = new UploadRegistration.Target("product", productId);
+        var image = register(owner, FilePurpose.PRODUCT_IMAGE, target, "image/png", 8);
+        transactions.executeWithoutResult(status -> references.attach(sellerId, target,
+                FilePurpose.PRODUCT_IMAGE, List.of(image.fileId()), "image"));
+
+        var catalogue = http.get(other, "/products?keyword=" + RUN, 200).path("items");
+        var listed = catalogue.valueStream().filter(item -> title.equals(item.path("title").asString()))
+                .findFirst().orElseThrow();
+        assertThat(listed.at("/thumbnail/file_id").stringValue()).isEqualTo(Long.toString(image.fileId()));
+
+        http.put(other, "/me/favorites/" + productId, null, 200);
+        var favorite = http.get(other, "/me/favorites", 200).at("/items/0/product");
+        assertThat(favorite.path("id").stringValue()).isEqualTo(Long.toString(productId));
+        assertThat(favorite.at("/thumbnail/file_id").stringValue()).isEqualTo(Long.toString(image.fileId()));
+        assertThat(favorite.at("/thumbnail/url").stringValue()).isNotBlank();
+
+        // A verified image from a retired prefix cannot be signed. The other cover must survive.
+        var retired = new UploadRegistration.Target("product", product(owner, "Retired " + RUN));
+        var now = Instant.now();
+        var location = new Location(environment.getRequiredProperty("OSS_BUCKET"), "retired/product_image/" + RUN);
+        var draft = new UploadRegistration.Draft(sellerId, FilePurpose.PRODUCT_IMAGE, retired, location,
+                8, "image/png", "integration", now, now.plusSeconds(300), now.plusSeconds(600));
+        long fileId = registry.register(draft).fileId();
+        registry.markVerified(fileId, sellerId, "etag-" + fileId, new VerifiedContent(8, "image/png"));
+        transactions.executeWithoutResult(status -> references.attach(sellerId, retired,
+                FilePurpose.PRODUCT_IMAGE, List.of(fileId), "image"));
+        http.put(other, "/me/favorites/" + retired.id(), null, 200);
+        var favorites = http.get(other, "/me/favorites", 200).path("items");
+        assertThat(favorites.size()).isEqualTo(2);
+        for (var row : favorites) {
+            var item = row.path("product");
+            if (item.path("id").asLong() == retired.id()) {
+                assertThat(item.path("thumbnail").isNull()).isTrue();
+            } else {
+                assertThat(item.at("/thumbnail/file_id").stringValue()).isEqualTo(Long.toString(image.fileId()));
+            }
         }
     }
 
