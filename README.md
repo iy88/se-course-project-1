@@ -1,6 +1,6 @@
 <!--
-Version: 0.1.69
-Version-Datetime: 2026-11-29T00:05:40+08:00
+Version: 0.1.70
+Version-Datetime: 2026-12-13T16:56:11+08:00
 -->
 
 # 校园二手交易与物品流转平台
@@ -61,7 +61,7 @@ Al-ZVezS20fyptTTlYzmSW5VcOGT0KT3
 
 ### 1. 准备依赖与配置
 
-启动 PostgreSQL 和 Redis，并准备 OpenJDK 27、Maven 3.10.1、Node.js 26.13.1、pnpm 12.21.0、Python 3.10+。Node.js 版本以根目录 [`.node-version`](.node-version) 为准。
+启动 PostgreSQL 和 Redis，并准备 OpenJDK 27、Maven 3.10.1、Node.js 26.14.0、pnpm 12.21.0、Python 3.10+。Node.js 版本以根目录 [`.node-version`](.node-version) 为准。
 
 macOS 或 Linux：
 
@@ -252,7 +252,7 @@ curl -fsS http://127.0.0.1:8080/actuator/health
 
 ## 前端开发
 
-前端使用 Node.js 26.13.1、pnpm 12.21.0、Vue 3、TypeScript 和 Rsbuild。使用 fnm 时，在仓库根目录执行 `fnm install` 和 `fnm use`。两端使用 Pinia 管理跨页面操作提示，管理端也通过 Pinia 共享当前会话。两个应用共用 `frontend/pnpm-lock.yaml`：
+前端使用 Node.js 26.14.0、pnpm 12.21.0、Vue 3、TypeScript 和 Rsbuild。使用 fnm 时，在仓库根目录执行 `fnm install` 和 `fnm use`。两端使用 Pinia 管理跨页面操作提示，管理端也通过 Pinia 共享当前会话。两个应用共用 `frontend/pnpm-lock.yaml`：
 
 ```bash
 pnpm --dir frontend install --frozen-lockfile
@@ -365,7 +365,7 @@ pnpm --dir frontend exec rsbuild dev --root file-probe
 
 ## CI 与发布
 
-GitHub Actions 在 Linux 上并行执行后端、后端集成和前端检查。后端使用 OpenJDK 27 和 Maven 执行 `verify` 并输出覆盖率；集成任务使用独立的 PostgreSQL 和 Redis 容器，先执行 Flyway 迁移，再运行 `verify -Pintegration` 并记录 Failsafe 行和分支覆盖率。前端使用 Node.js 26.13.1 和 pnpm 12.21.0，按锁文件安装依赖，检查 OpenAPI 生成类型、lint、格式和类型，运行单元测试及 Playwright Chromium 回归，再构建两端。
+GitHub Actions 在 Linux 上并行执行后端、后端集成和前端检查。后端使用 OpenJDK 27 和 Maven 执行 `verify` 并输出覆盖率；集成任务使用独立的 PostgreSQL 和 Redis 容器，先执行 Flyway 迁移，再运行 `verify -Pintegration` 并记录 Failsafe 行和分支覆盖率。前端使用 Node.js 26.14.0 和 pnpm 12.21.0，按锁文件安装依赖，检查 OpenAPI 生成类型、lint、格式和类型，运行单元测试及 Playwright Chromium 回归，再构建两端。
 
 Jenkins 使用 OpenJDK 27、Maven 3.10.1、`.node-version`、`frontend/package.json` 中的 pnpm 版本和 Python 3。发布包构建跳过测试，前端仍需通过 TypeScript 类型检查；单元测试、集成测试、lint 和格式检查由 GitHub Actions 执行。本地运行发布脚本前，把已安装 Maven 的 `mvn` 加入 PATH。从仓库根目录构建：
 

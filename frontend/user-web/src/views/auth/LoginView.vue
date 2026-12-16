@@ -4,12 +4,11 @@ import AuthLayout from "../../../../shared/AuthLayout.vue";
 import UiIcon from "../../../../shared/UiIcon.vue";
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { login } from "../../api/account";
 import { newIdempotencyKey } from "../../app/keys";
 import { problemMessage } from "../../app/problems";
 import { setAccount } from "../../app/session";
 import { refreshBadges } from "../../app/badges";
-import { ensureEntryContext } from "../../app/entry";
+import { ensureEntryContext, loginWithEntry } from "../../app/entry";
 
 const router = useRouter();
 const route = useRoute();
@@ -22,6 +21,7 @@ const pending = ref(false);
 const error = ref<string | null>(null);
 
 onMounted(() => {
+  // Warms the entry context; submitting waits for a usable ticket on its own.
   void ensureEntryContext();
 });
 
@@ -30,7 +30,9 @@ async function submit(): Promise<void> {
   error.value = null;
   pending.value = true;
   try {
-    const identity = await login(
+    // Waits for a usable entry ticket, refreshes a stale one at most once, and keeps the same
+    // idempotency key across that retry.
+    const identity = await loginWithEntry(
       { email: email.value.trim(), password: password.value },
       newIdempotencyKey(),
     );

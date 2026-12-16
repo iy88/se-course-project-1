@@ -3,6 +3,7 @@
  * Paths and payloads follow docs/design/detailed-design/interfaces/账户与通知.md.
  */
 import { request } from "./http";
+import { currentEntryTicket } from "./entry-ticket";
 import type {
   ChangeEmailRequest,
   ChangePasswordRequest,
@@ -21,26 +22,31 @@ import type {
 /**
  * CSRF token of the current anonymous entry context.
  *
- * Anonymous writes (registration, login, verification request, password reset) are
- * guarded by the entry cookie and this token, so it is captured when the context is
- * read and replayed on those calls.
+ * Anonymous writes (registration, login, verification request, password reset) are guarded by the
+ * entry cookie and this token. The entry module owns reading, caching and clearing it; these calls
+ * only replay the token that is currently held.
  */
-let entryCsrfToken: string | null = null;
-
-/** The captured entry token, exposed for tests and diagnostics. */
-export function currentEntryCsrfToken(): string | null {
-  return entryCsrfToken;
+function entryToken(): string | undefined {
+  return currentEntryTicket()?.token;
 }
 
 export function readCurrentIdentity(signal?: AbortSignal): Promise<CurrentIdentity> {
   return request<CurrentIdentity>("GET", "/account/session", { signal });
 }
 
-export function login(payload: LoginRequest, idempotencyKey: string): Promise<CurrentIdentity> {
+/**
+ * Posts the credentials once. An explicit token wins so the sign-in flow can retry with a refreshed
+ * ticket while keeping the same payload and idempotency key.
+ */
+export function login(
+  payload: LoginRequest,
+  idempotencyKey: string,
+  csrfToken?: string,
+): Promise<CurrentIdentity> {
   return request<CurrentIdentity>("POST", "/account/session", {
     body: payload,
     idempotencyKey,
-    csrfToken: entryCsrfToken ?? undefined,
+    csrfToken: csrfToken ?? entryToken(),
   });
 }
 
@@ -48,11 +54,9 @@ export function logout(): Promise<void> {
   return request<void>("DELETE", "/account/session");
 }
 
+/** Reads the anonymous entry context; the entry module decides when a new one is needed. */
 export function readEntryContext(signal?: AbortSignal): Promise<EntryContext> {
-  return request<EntryContext>("GET", "/account/entry-context", { signal }).then((context) => {
-    entryCsrfToken = context.csrf_token;
-    return context;
-  });
+  return request<EntryContext>("GET", "/account/entry-context", { signal });
 }
 
 export function requestEmailVerification(
@@ -62,7 +66,7 @@ export function requestEmailVerification(
   return request<EmailVerificationAccepted>("POST", "/account/email-verifications", {
     body: payload,
     idempotencyKey,
-    csrfToken: entryCsrfToken ?? undefined,
+    csrfToken: entryToken(),
   });
 }
 
@@ -73,7 +77,7 @@ export function register(
   return request<RegisterResult>("POST", "/accounts", {
     body: payload,
     idempotencyKey,
-    csrfToken: entryCsrfToken ?? undefined,
+    csrfToken: entryToken(),
   });
 }
 
@@ -101,7 +105,7 @@ export function resetPassword(
   return request<void>("POST", "/account/password-resets", {
     body: payload,
     idempotencyKey,
-    csrfToken: entryCsrfToken ?? undefined,
+    csrfToken: entryToken(),
   });
 }
 
