@@ -18,7 +18,7 @@ export interface BanLabel {
 export function banLabel(ban: SellerBan): BanLabel {
   if (ban.is_banned) return { text: "封禁中", tone: "danger" };
   if (ban.has_ban_history) return { text: "曾被封禁", tone: "warn" };
-  return { text: "无封禁记录", tone: "neutral" };
+  return { text: "无正在或历史封禁", tone: "neutral" };
 }
 
 /** Two-decimal mean rendered as-is; a missing rating keeps the empty placeholder. */

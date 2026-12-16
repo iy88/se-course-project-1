@@ -33,7 +33,7 @@ describe("seller restriction label", () => {
 
   it("keeps a neutral label when the account was never banned", () => {
     assert.deepEqual(banLabel({ is_banned: false, has_ban_history: false }), {
-      text: "无封禁记录",
+      text: "无正在或历史封禁",
       tone: "neutral",
     });
   });

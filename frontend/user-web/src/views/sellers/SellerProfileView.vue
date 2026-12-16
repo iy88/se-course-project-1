@@ -7,7 +7,7 @@
  * products the catalogue currently exposes. Only the private-chat entry is offered:
  * the page never sends a message or creates a purchase request by itself.
  */
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, shallowRef, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { getSeller, type SellerProfile } from "../../api/sellers";
 import type { ProductSummary } from "../../api/contracts";
@@ -27,11 +27,18 @@ import StartChatButton from "../../components/interaction/StartChatButton.vue";
 const route = useRoute();
 
 const accountId = computed(() => String(route.params.accountId ?? ""));
-const profile = ref<SellerProfile | null>(null);
+const profile = shallowRef<SellerProfile | null>(null);
 
 const products = usePagedList<ProductSummary>(async (page, pageSize, signal) => {
-  const loaded = await getSeller(accountId.value, page, pageSize, signal);
-  profile.value = loaded;
+  const id = accountId.value;
+  let loaded = await getSeller(id, page, pageSize, signal);
+  const result = loaded.products;
+  // A delisting may invalidate several pages. Retry once, using the new total.
+  if (!signal.aborted && result.page > 1 && result.total > 0 && !result.items.length) {
+    const fallback = overPageFallback(result.page, result.total, result.page_size);
+    loaded = await getSeller(id, fallback, result.page_size, signal);
+  }
+  if (!signal.aborted && accountId.value === id) profile.value = loaded;
   return loaded.products;
 });
 
@@ -39,43 +46,24 @@ const isSelf = computed(() => accountId.value === session.accountId.value);
 const ban = computed(() => (profile.value ? banLabel(profile.value.ban) : null));
 const rows = computed(() => (profile.value ? statsRows(profile.value.stats) : []));
 
-/*
- * `items` may be empty while `total` stays positive: a product can be delisted between
- * two page loads, so the last page is allowed to answer with an empty list. That state
- * is not "the seller has no products"; step back to the page that still has products and
- * keep a manual entry when even that page is empty.
- */
-const overPage = computed(
-  () =>
-    products.state.value === "ready" &&
-    products.paging.total > 0 &&
-    products.items.value.length === 0,
-);
 const fallbackPage = computed(() =>
   overPageFallback(products.paging.page, products.paging.total, products.paging.pageSize),
 );
-let steppedBack = false;
-watch(overPage, (value) => {
-  if (!value) {
-    steppedBack = false;
-    return;
-  }
-  if (steppedBack || products.paging.page <= 1) return;
-  steppedBack = true;
-  void products.load(Math.max(1, products.paging.page - 1));
-});
 
 watch(
   accountId,
   (value) => {
+    products.cancel();
     profile.value = null;
     products.items.value = [];
+    products.paging.page = 1;
     products.paging.total = 0;
     if (!value) return;
     void products.load(1);
   },
   { immediate: true },
 );
+onBeforeUnmount(products.cancel);
 </script>
 
 <template>
@@ -113,7 +101,6 @@ watch(
               <h2>{{ profile.seller.display_name }}</h2>
               <StateBadge v-if="ban" :label="ban.text" :tone="ban.tone" />
             </div>
-            <p class="muted">对方只在公开范围内可见的信息。</p>
           </div>
           <StartChatButton
             v-if="!isSelf"
