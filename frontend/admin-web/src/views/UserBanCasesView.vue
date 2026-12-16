@@ -63,6 +63,9 @@ onUnmounted(() => controller?.abort());
 watch(
   () => props.status,
   () => {
+    items.value = [];
+    page.value = 1;
+    total.value = 0;
     void load(1);
   },
 );
