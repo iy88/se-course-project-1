@@ -1,0 +1,192 @@
+## directory / page
+
+0.045 ms  plan:
+Query Text: select p1_0.product_id,p1_0.content_version,p1_0.created_at,p1_0.deleted_at,p1_0.description,p1_0.lifecycle_state,p1_0.occupied_by_trade_id,p1_0.price_cents,p1_0.seller_account_id,p1_0.title,p1_0.updated_at from product p1_0 where p1_0.deleted_at is null and p1_0.lifecycle_state='public' and not exists(select ppb1_0.product_id from public_product_block ppb1_0 where ppb1_0.product_id=p1_0.product_id) and ($1='' or lower(p1_0.title) like lower(('%'||$2||'%')) escape '' or lower(p1_0.description) like lower(('%'||$3||'%')) escape '') and ($4 is null or p1_0.price_cents>=$5) and ($6 is null or p1_0.price_cents<=$7) and ($8=0 or (select count(distinct pc1_0.category_id) from product_category pc1_0 where pc1_0.product_id=p1_0.product_id and pc1_0.removed_at is null and pc1_0.category_id in ($9))=$10) order by p1_0.created_at desc,p1_0.product_id desc fetch first $11 rows only
+Query Parameters: $1 = 'batch-fixture', $2 = 'batch-fixture', $3 = 'batch-fixture', $4 = NULL, $5 = NULL, $6 = NULL, $7 = NULL, $8 = '0', $9 = '0', $10 = '0', $11 = '20'
+Limit  (cost=26.90..43.24 rows=1 width=156) (actual time=0.027..0.040 rows=20.00 loops=1)
+  Buffers: shared hit=5
+  ->  Nested Loop Anti Join  (cost=26.90..43.24 rows=1 width=156) (actual time=0.027..0.039 rows=20.00 loops=1)
+        Join Filter: (r.product_id = p1_0.product_id)
+        Rows Removed by Join Filter: 20
+        Buffers: shared hit=5
+        ->  Index Scan using product_public_idx on product p1_0  (cost=0.14..16.38 rows=1 width=156) (actual time=0.009..0.018 rows=21.00 loops=1)
+              Filter: ((($4 IS NULL) OR (price_cents >= $5)) AND (($6 IS NULL) OR (price_cents <= $7)) AND ((($1)::text = ''::text) OR (lower(title) ~~ like_escape(lower((('%'::text || ($2)::text) || '%'::text)), ''::text)) OR (lower(description) ~~ like_escape(lower((('%'::text || ($3)::text) || '%'::text)), ''::text))) AND (($8 = 0) OR ((SubPlan 1) = $10)))
+              Index Searches: 1
+              Buffers: shared hit=2
+              SubPlan 1
+                ->  Aggregate  (cost=8.17..8.18 rows=1 width=8) (never executed)
+                      ->  Index Only Scan using product_category_category_idx on product_category pc1_0  (cost=0.14..8.16 rows=1 width=8) (never executed)
+                            Index Cond: ((category_id = $9) AND (product_id = p1_0.product_id))
+                            Heap Fetches: 0
+                            Index Searches: 0
+        ->  Unique  (cost=26.75..26.78 rows=6 width=8) (actual time=0.001..0.001 rows=1.00 loops=21)
+              Buffers: shared hit=3
+              ->  Sort  (cost=26.75..26.77 rows=6 width=8) (actual time=0.001..0.001 rows=1.00 loops=21)
+                    Sort Key: r.product_id
+                    Sort Method: quicksort  Memory: 25kB
+                    Buffers: shared hit=3
+                    ->  Append  (cost=4.15..26.68 rows=6 width=8) (actual time=0.010..0.012 rows=1.00 loops=1)
+                          Buffers: shared hit=3
+                          ->  Bitmap Heap Scan on product_display_restriction r  (cost=4.15..9.49 rows=2 width=8) (actual time=0.010..0.010 rows=1.00 loops=1)
+                                Recheck Cond: (released_at IS NULL)
+                                Heap Blocks: exact=1
+                                Buffers: shared hit=2
+                                ->  Bitmap Index Scan on product_display_restriction_active_key  (cost=0.00..4.15 rows=2 width=0) (actual time=0.001..0.001 rows=2.00 loops=1)
+                                      Index Searches: 1
+                                      Buffers: shared hit=1
+                          ->  Nested Loop  (cost=0.43..17.16 rows=4 width=8) (actual time=0.002..0.002 rows=0.00 loops=1)
+                                Buffers: shared hit=1
+                                ->  Nested Loop  (cost=0.29..16.46 rows=1 width=16) (actual time=0.001..0.001 rows=0.00 loops=1)
+                                      Buffers: shared hit=1
+                                      ->  Index Only Scan using trade_freeze_active_source_idx on trade_freeze f  (cost=0.14..8.16 rows=1 width=8) (actual time=0.001..0.001 rows=0.00 loops=1)
+                                            Heap Fetches: 0
+                                            Index Searches: 1
+                                            Buffers: shared hit=1
+                                      ->  Index Scan using trade_pkey on trade t  (cost=0.14..8.16 rows=1 width=24) (never executed)
+                                            Index Cond: (id = f.trade_id)
+                                            Index Searches: 0
+                                ->  Index Only Scan using product_seller_idx on product p  (cost=0.15..0.65 rows=4 width=16) (never executed)
+                                      Index Cond: (seller_account_id = ANY (ARRAY[t.buyer_id, t.seller_id]))
+                                      Heap Fetches: 0
+                                      Index Searches: 0
+
+## directory / count
+
+0.024 ms  plan:
+Query Text: select count(p1_0.product_id) from product p1_0 where p1_0.deleted_at is null and p1_0.lifecycle_state='public' and not exists(select ppb1_0.product_id from public_product_block ppb1_0 where ppb1_0.product_id=p1_0.product_id) and ($1='' or lower(p1_0.title) like lower(('%'||$2||'%')) escape '' or lower(p1_0.description) like lower(('%'||$3||'%')) escape '') and ($4 is null or p1_0.price_cents>=$5) and ($6 is null or p1_0.price_cents<=$7) and ($8=0 or (select count(distinct pc1_0.category_id) from product_category pc1_0 where pc1_0.product_id=p1_0.product_id and pc1_0.removed_at is null and pc1_0.category_id in ($9))=$10)
+Query Parameters: $1 = 'batch-fixture', $2 = 'batch-fixture', $3 = 'batch-fixture', $4 = NULL, $5 = NULL, $6 = NULL, $7 = NULL, $8 = '0', $9 = '0', $10 = '0'
+Aggregate  (cost=35.03..35.04 rows=1 width=8) (actual time=0.023..0.023 rows=1.00 loops=1)
+  Buffers: shared hit=5
+  ->  Nested Loop Anti Join  (cost=26.90..35.03 rows=1 width=8) (actual time=0.011..0.021 rows=22.00 loops=1)
+        Join Filter: (r.product_id = p1_0.product_id)
+        Rows Removed by Join Filter: 22
+        Buffers: shared hit=5
+        ->  Index Scan using product_public_idx on product p1_0  (cost=0.14..8.17 rows=1 width=8) (actual time=0.004..0.010 rows=23.00 loops=1)
+              Filter: ((lower(title) ~~ '%batch-fixture%'::text) OR (lower(description) ~~ '%batch-fixture%'::text))
+              Rows Removed by Filter: 5
+              Index Searches: 1
+              Buffers: shared hit=2
+        ->  Unique  (cost=26.75..26.78 rows=6 width=8) (actual time=0.000..0.000 rows=1.00 loops=23)
+              Buffers: shared hit=3
+              ->  Sort  (cost=26.75..26.77 rows=6 width=8) (actual time=0.000..0.000 rows=1.00 loops=23)
+                    Sort Key: r.product_id
+                    Sort Method: quicksort  Memory: 25kB
+                    Buffers: shared hit=3
+                    ->  Append  (cost=4.15..26.68 rows=6 width=8) (actual time=0.003..0.004 rows=1.00 loops=1)
+                          Buffers: shared hit=3
+                          ->  Bitmap Heap Scan on product_display_restriction r  (cost=4.15..9.49 rows=2 width=8) (actual time=0.003..0.003 rows=1.00 loops=1)
+                                Recheck Cond: (released_at IS NULL)
+                                Heap Blocks: exact=1
+                                Buffers: shared hit=2
+                                ->  Bitmap Index Scan on product_display_restriction_active_key  (cost=0.00..4.15 rows=2 width=0) (actual time=0.001..0.001 rows=2.00 loops=1)
+                                      Index Searches: 1
+                                      Buffers: shared hit=1
+                          ->  Nested Loop  (cost=0.43..17.16 rows=4 width=8) (actual time=0.001..0.001 rows=0.00 loops=1)
+                                Buffers: shared hit=1
+                                ->  Nested Loop  (cost=0.29..16.46 rows=1 width=16) (actual time=0.001..0.001 rows=0.00 loops=1)
+                                      Buffers: shared hit=1
+                                      ->  Index Only Scan using trade_freeze_active_source_idx on trade_freeze f  (cost=0.14..8.16 rows=1 width=8) (actual time=0.001..0.001 rows=0.00 loops=1)
+                                            Heap Fetches: 0
+                                            Index Searches: 1
+                                            Buffers: shared hit=1
+                                      ->  Index Scan using trade_pkey on trade t  (cost=0.14..8.16 rows=1 width=24) (never executed)
+                                            Index Cond: (id = f.trade_id)
+                                            Index Searches: 0
+                                ->  Index Only Scan using product_seller_idx on product p  (cost=0.15..0.65 rows=4 width=16) (never executed)
+                                      Index Cond: (seller_account_id = ANY (ARRAY[t.buyer_id, t.seller_id]))
+                                      Heap Fetches: 0
+                                      Index Searches: 0
+
+## seller / page
+
+0.031 ms  plan:
+Query Text: select p1_0.product_id,p1_0.content_version,p1_0.created_at,p1_0.deleted_at,p1_0.description,p1_0.lifecycle_state,p1_0.occupied_by_trade_id,p1_0.price_cents,p1_0.seller_account_id,p1_0.title,p1_0.updated_at from product p1_0 where p1_0.seller_account_id=$1 and p1_0.deleted_at is null and p1_0.lifecycle_state='public' and not exists(select ppb1_0.product_id from public_product_block ppb1_0 where ppb1_0.product_id=p1_0.product_id) order by p1_0.created_at desc,p1_0.product_id desc fetch first $2 rows only
+Query Parameters: $1 = '6', $2 = '20'
+Limit  (cost=26.90..35.02 rows=1 width=156) (actual time=0.020..0.027 rows=20.00 loops=1)
+  Buffers: shared hit=5
+  ->  Nested Loop Anti Join  (cost=26.90..35.02 rows=1 width=156) (actual time=0.020..0.026 rows=20.00 loops=1)
+        Join Filter: (r.product_id = p1_0.product_id)
+        Rows Removed by Join Filter: 20
+        Buffers: shared hit=5
+        ->  Index Scan using product_public_idx on product p1_0  (cost=0.14..8.16 rows=1 width=156) (actual time=0.006..0.007 rows=21.00 loops=1)
+              Filter: (seller_account_id = $1)
+              Rows Removed by Filter: 1
+              Index Searches: 1
+              Buffers: shared hit=2
+        ->  Unique  (cost=26.75..26.78 rows=6 width=8) (actual time=0.001..0.001 rows=1.00 loops=21)
+              Buffers: shared hit=3
+              ->  Sort  (cost=26.75..26.77 rows=6 width=8) (actual time=0.001..0.001 rows=1.00 loops=21)
+                    Sort Key: r.product_id
+                    Sort Method: quicksort  Memory: 25kB
+                    Buffers: shared hit=3
+                    ->  Append  (cost=4.15..26.68 rows=6 width=8) (actual time=0.008..0.010 rows=1.00 loops=1)
+                          Buffers: shared hit=3
+                          ->  Bitmap Heap Scan on product_display_restriction r  (cost=4.15..9.49 rows=2 width=8) (actual time=0.008..0.008 rows=1.00 loops=1)
+                                Recheck Cond: (released_at IS NULL)
+                                Heap Blocks: exact=1
+                                Buffers: shared hit=2
+                                ->  Bitmap Index Scan on product_display_restriction_active_key  (cost=0.00..4.15 rows=2 width=0) (actual time=0.001..0.001 rows=2.00 loops=1)
+                                      Index Searches: 1
+                                      Buffers: shared hit=1
+                          ->  Nested Loop  (cost=0.43..17.16 rows=4 width=8) (actual time=0.001..0.001 rows=0.00 loops=1)
+                                Buffers: shared hit=1
+                                ->  Nested Loop  (cost=0.29..16.46 rows=1 width=16) (actual time=0.001..0.001 rows=0.00 loops=1)
+                                      Buffers: shared hit=1
+                                      ->  Index Only Scan using trade_freeze_active_source_idx on trade_freeze f  (cost=0.14..8.16 rows=1 width=8) (actual time=0.001..0.001 rows=0.00 loops=1)
+                                            Heap Fetches: 0
+                                            Index Searches: 1
+                                            Buffers: shared hit=1
+                                      ->  Index Scan using trade_pkey on trade t  (cost=0.14..8.16 rows=1 width=24) (never executed)
+                                            Index Cond: (id = f.trade_id)
+                                            Index Searches: 0
+                                ->  Index Only Scan using product_seller_idx on product p  (cost=0.15..0.65 rows=4 width=16) (never executed)
+                                      Index Cond: (seller_account_id = ANY (ARRAY[t.buyer_id, t.seller_id]))
+                                      Heap Fetches: 0
+                                      Index Searches: 0
+
+## seller / count
+
+0.019 ms  plan:
+Query Text: select count(p1_0.product_id) from product p1_0 where p1_0.seller_account_id=$1 and p1_0.deleted_at is null and p1_0.lifecycle_state='public' and not exists(select ppb1_0.product_id from public_product_block ppb1_0 where ppb1_0.product_id=p1_0.product_id)
+Query Parameters: $1 = '6'
+Aggregate  (cost=35.02..35.03 rows=1 width=8) (actual time=0.018..0.019 rows=1.00 loops=1)
+  Buffers: shared hit=5
+  ->  Nested Loop Anti Join  (cost=26.90..35.02 rows=1 width=8) (actual time=0.011..0.017 rows=21.00 loops=1)
+        Join Filter: (r.product_id = p1_0.product_id)
+        Rows Removed by Join Filter: 21
+        Buffers: shared hit=5
+        ->  Index Scan using product_public_idx on product p1_0  (cost=0.14..8.16 rows=1 width=8) (actual time=0.003..0.004 rows=22.00 loops=1)
+              Filter: (seller_account_id = $1)
+              Rows Removed by Filter: 6
+              Index Searches: 1
+              Buffers: shared hit=2
+        ->  Unique  (cost=26.75..26.78 rows=6 width=8) (actual time=0.000..0.000 rows=1.00 loops=22)
+              Buffers: shared hit=3
+              ->  Sort  (cost=26.75..26.77 rows=6 width=8) (actual time=0.000..0.000 rows=1.00 loops=22)
+                    Sort Key: r.product_id
+                    Sort Method: quicksort  Memory: 25kB
+                    Buffers: shared hit=3
+                    ->  Append  (cost=4.15..26.68 rows=6 width=8) (actual time=0.004..0.005 rows=1.00 loops=1)
+                          Buffers: shared hit=3
+                          ->  Bitmap Heap Scan on product_display_restriction r  (cost=4.15..9.49 rows=2 width=8) (actual time=0.004..0.004 rows=1.00 loops=1)
+                                Recheck Cond: (released_at IS NULL)
+                                Heap Blocks: exact=1
+                                Buffers: shared hit=2
+                                ->  Bitmap Index Scan on product_display_restriction_active_key  (cost=0.00..4.15 rows=2 width=0) (actual time=0.001..0.001 rows=2.00 loops=1)
+                                      Index Searches: 1
+                                      Buffers: shared hit=1
+                          ->  Nested Loop  (cost=0.43..17.16 rows=4 width=8) (actual time=0.001..0.001 rows=0.00 loops=1)
+                                Buffers: shared hit=1
+                                ->  Nested Loop  (cost=0.29..16.46 rows=1 width=16) (actual time=0.001..0.001 rows=0.00 loops=1)
+                                      Buffers: shared hit=1
+                                      ->  Index Only Scan using trade_freeze_active_source_idx on trade_freeze f  (cost=0.14..8.16 rows=1 width=8) (actual time=0.001..0.001 rows=0.00 loops=1)
+                                            Heap Fetches: 0
+                                            Index Searches: 1
+                                            Buffers: shared hit=1
+                                      ->  Index Scan using trade_pkey on trade t  (cost=0.14..8.16 rows=1 width=24) (never executed)
+                                            Index Cond: (id = f.trade_id)
+                                            Index Searches: 0
+                                ->  Index Only Scan using product_seller_idx on product p  (cost=0.15..0.65 rows=4 width=16) (never executed)
+                                      Index Cond: (seller_account_id = ANY (ARRAY[t.buyer_id, t.seller_id]))
+                                      Heap Fetches: 0
+                                      Index Searches: 0
