@@ -15,6 +15,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -63,7 +64,8 @@ class ProductVisibilityIT {
 
     @BeforeAll
     static void start() throws Exception {
-        http = HttpItSupport.start("product-visibility");
+        // Local signing requires HTTPS even when the shared CI endpoint is an HTTP stub.
+        http = HttpItSupport.start("product-visibility", Map.of("OSS_ENDPOINT", "https://oss-visibility.invalid"));
         seller = http.account("vis-seller", "user");
         viewer = http.account("vis-viewer", "user");
         stranger = http.account("vis-stranger", "user");
@@ -156,7 +158,8 @@ class ProductVisibilityIT {
                 for (var result : List.of(directory, page)) {
                     assertThat(result.items()).hasSize(size).allSatisfy(item -> {
                         assertThat(item.thumbnail()).isNotNull();
-                        assertThat(item.seller().avatarUrl()).isNotBlank();
+                        assertThat(item.thumbnail().url()).startsWith("https://");
+                        assertThat(item.seller().avatarUrl()).startsWith("https://");
                         assertThat(item.categories()).hasSize(1);
                     });
                 }
