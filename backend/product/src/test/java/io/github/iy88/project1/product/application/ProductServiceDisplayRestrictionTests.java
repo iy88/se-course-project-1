@@ -33,6 +33,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.Environment;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -51,6 +53,7 @@ class ProductServiceDisplayRestrictionTests {
     private final AccountRepository accounts = mock(AccountRepository.class);
     private final FileReferences fileReferences = mock(FileReferences.class);
     private final ProductDisplayRestrictions displayRestrictions = mock(ProductDisplayRestrictions.class);
+    private final PublicProductVisibility publicVisibility = mock(PublicProductVisibility.class);
     private final AuditStore auditRecords = mock(AuditStore.class);
     private final AuditContext auditContext = new AuditContext(new ExecutionContext(UUID.randomUUID(),
             ExecutionContext.ActorKind.ACCOUNT, Long.toString(SELLER), UUID.randomUUID(), null, 1L, "cfg"),
@@ -84,14 +87,14 @@ class ProductServiceDisplayRestrictionTests {
                 new CategorySettings(50, 100), fileReferences, mock(FileRead.class),
                 mock(ProductTradeHistory.class), mock(ProductEditNotices.class),
                 mock(CaseCommentAccess.class), mock(ProductCorrectionNotices.class), displayRestrictions,
-                freezeProvider, environment, mock(JdbcClient.class), manager, auditRecords);
+                publicVisibility, freezeProvider, environment, mock(JdbcClient.class), manager, auditRecords);
     }
 
     @Test
     void restrictedPublicProductIsHiddenFromAStranger() {
         Product product = product(Product.PUBLIC);
         when(products.findById(PRODUCT)).thenReturn(Optional.of(product));
-        when(displayRestrictions.hasActive(PRODUCT)).thenReturn(true);
+        when(publicVisibility.isBlocked(PRODUCT)).thenReturn(true);
 
         assertThat(service.notificationTitle(VIEWER, PRODUCT)).isEmpty();
         assertFailure(() -> service.detail(VIEWER, PRODUCT), "RESOURCE_NOT_VISIBLE");
@@ -101,9 +104,32 @@ class ProductServiceDisplayRestrictionTests {
     void sellerKeepsTheTitleOfOwnRestrictedProduct() {
         Product product = product(Product.PUBLIC);
         when(products.findById(PRODUCT)).thenReturn(Optional.of(product));
-        when(displayRestrictions.hasActive(PRODUCT)).thenReturn(true);
+        when(publicVisibility.isBlocked(PRODUCT)).thenReturn(true);
 
         assertThat(service.notificationTitle(SELLER, PRODUCT)).contains("Book");
+    }
+
+    @Test
+    void publicSellerPageUsesOneBasedPageAndReturnsProjectedSummaries() {
+        Product first = product(12L, Product.PUBLIC);
+        Product second = product(11L, Product.PUBLIC);
+        var request = PageRequest.of(0, 2);
+        when(products.findPublicForSeller(SELLER, request))
+                .thenReturn(new PageImpl<>(List.of(first, second), request, 3));
+
+        var page = service.publicProductsBySeller(SELLER, 1, 2);
+
+        assertThat(page.page()).isEqualTo(1);
+        assertThat(page.pageSize()).isEqualTo(2);
+        assertThat(page.total()).isEqualTo(3);
+        assertThat(page.items()).extracting(ProductService.ProductSummary::id).containsExactly("12", "11");
+    }
+
+    @Test
+    void publicSellerPageRejectsInvalidPagination() {
+        assertFailure(() -> service.publicProductsBySeller(SELLER, 0, 20), "INPUT_INVALID");
+        assertFailure(() -> service.publicProductsBySeller(SELLER, 1, 0), "INPUT_INVALID");
+        assertFailure(() -> service.publicProductsBySeller(SELLER, 1, 101), "INPUT_INVALID");
     }
 
     @Test
@@ -142,8 +168,12 @@ class ProductServiceDisplayRestrictionTests {
     }
 
     private static Product product(String state) {
+        return product(PRODUCT, state);
+    }
+
+    private static Product product(long id, String state) {
         Product product = new Product(SELLER, "Book", "Used book", 1_000, NOW);
-        ReflectionTestUtils.setField(product, "id", PRODUCT);
+        ReflectionTestUtils.setField(product, "id", id);
         product.transition(state, NOW);
         return product;
     }

@@ -24,7 +24,7 @@ import { useAsyncData } from "../../app/async";
 import { formatCents, formatDateTime, formatRelative } from "../../app/format";
 import { productLifecycleLabels, productLifecycleTones, reviewReasonLabel } from "../../app/labels";
 import { IdempotencyKeys } from "../../app/keys";
-import { problemMessage } from "../../app/problems";
+import { problemMessage, purchaseProblemMessage } from "../../app/problems";
 import { useToastStore } from "../../app/toast";
 import { refreshBadges } from "../../app/badges";
 import { session } from "../../app/session";
@@ -150,7 +150,7 @@ async function submitPurchase(): Promise<void> {
       await router.push({ name: "trade-detail", params: { tradeId: trade.id } });
     }
   } catch (caught) {
-    purchaseError.value = problemMessage(caught);
+    purchaseError.value = purchaseProblemMessage(caught);
   } finally {
     purchasePending.value = false;
   }
