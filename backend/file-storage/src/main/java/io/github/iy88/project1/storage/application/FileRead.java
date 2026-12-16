@@ -7,6 +7,9 @@ import io.github.iy88.project1.storage.persistence.FileRulesProperties;
 import io.github.iy88.project1.storage.persistence.UploadRegistration.Target;
 import java.net.URI;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -40,6 +43,26 @@ public class FileRead {
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public AuthorizedRead signInReadSnapshot(Target target, long fileId, OssFileObjects objects) {
         return sign(fileId, objects, references.readReferenced(target, fileId));
+    }
+
+    /** The caller has authorized these targets. Signing uses only the verified joined rows. */
+    public Map<Long, AuthorizedRead> firstAvatars(Collection<Long> accounts, OssFileObjects objects) {
+        Map<Long, AuthorizedRead> result = new LinkedHashMap<>();
+        references.firstFiles("account", accounts, "avatar").forEach((id, entry) ->
+                result.put(id, sign(entry.fileId(), objects, entry)));
+        return result;
+    }
+
+    public Map<Long, AuthorizedRead> thumbnails(Collection<Long> products, OssFileObjects objects) {
+        Map<Long, AuthorizedRead> result = new LinkedHashMap<>();
+        references.firstFiles("product", products, "image").forEach((id, entry) -> {
+            try {
+                result.put(id, sign(entry.fileId(), objects, entry));
+            } catch (RuntimeException unavailable) {
+                // One unavailable thumbnail must not hide the remaining images.
+            }
+        });
+        return result;
     }
 
     private AuthorizedRead sign(long fileId, OssFileObjects objects,

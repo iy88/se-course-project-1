@@ -4,6 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.iy88.project1.integration.HttpItSupport.Session;
 import io.github.iy88.project1.product.application.ProductService;
+import io.github.iy88.project1.storage.FilePurpose;
+import io.github.iy88.project1.storage.OssFileObjects.Location;
+import io.github.iy88.project1.storage.content.FileContentVerifier.VerifiedContent;
+import io.github.iy88.project1.storage.persistence.FileReferences;
+import io.github.iy88.project1.storage.persistence.FileRegistry;
+import io.github.iy88.project1.storage.persistence.UploadRegistration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -13,6 +19,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -99,6 +107,81 @@ class ProductVisibilityIT {
 
         tradeA = trade(p17, sellerId, counterpartyId);
         tradeB = trade(p18, viewerId, sellerId);
+    }
+
+    @Test
+    void publicPagesBatchImagesAndAvatarsAcrossPageSizes() {
+        var owner = http.account("batch-owner", "user");
+        var second = http.account("batch-second", "user");
+        long ownerId = http.accountId(owner);
+        long secondId = http.accountId(second);
+        long viewerId = http.accountId(viewer);
+        String term = "batch-" + RUN;
+        long category = http.db.sql("insert into category (created_by_admin_id) values (?) returning category_id")
+                .param(ownerId).query(Long.class).single();
+        http.db.sql("insert into category_name (category_id, name, name_kind) values (?, ?, 'main')")
+                .param(category).param(term.substring(0, 14)).update();
+        attachImage(ownerId, ownerId, true);
+        attachImage(secondId, secondId, true);
+        Instant base = Instant.now();
+        long hidden = product(ownerId, term + "-restricted", "public", base.plusSeconds(1), null);
+        http.db.sql("""
+                insert into product_display_restriction
+                    (product_id, source_type, source_ref_id, reason, basis_ref, created_by, created_at)
+                values (?, 'admin_case', ?, 'batch fixture', 'batch', ?, now())
+                """).param(hidden).param(hidden).param(ownerId).update();
+        for (int i = 0; i < 22; i++) {
+            long account = i == 1 ? secondId : ownerId;
+            long id = product(account, term + i, "public", base.minusSeconds(i), null);
+            http.db.sql("""
+                    insert into product_category(product_id, category_id, source, created_by_kind, created_by_id)
+                    values (?, ?, 'seller', 'seller', ?)
+                    """).param(id).param(category).param(account).update();
+            attachImage(account, id, false);
+        }
+        var stats = http.app.getBean(jakarta.persistence.EntityManagerFactory.class)
+                .unwrap(org.hibernate.SessionFactory.class).getStatistics();
+        boolean enabled = stats.isStatisticsEnabled();
+        stats.setStatisticsEnabled(true);
+        try {
+            for (int size : List.of(1, 5, 20)) {
+                long before = stats.getPrepareStatementCount();
+                var directory = products.search(viewerId, term, List.of(), null, null, 1, size);
+                long directoryCount = stats.getPrepareStatementCount() - before;
+                before = stats.getPrepareStatementCount();
+                var page = products.publicProductsBySeller(ownerId, 1, size);
+                long sellerCount = stats.getPrepareStatementCount() - before;
+                assertThat(directory.total()).isEqualTo(22);
+                assertThat(page.total()).isEqualTo(21);
+                for (var result : List.of(directory, page)) {
+                    assertThat(result.items()).hasSize(size).allSatisfy(item -> {
+                        assertThat(item.thumbnail()).isNotNull();
+                        assertThat(item.seller().avatarUrl()).isNotBlank();
+                        assertThat(item.categories()).hasSize(1);
+                    });
+                }
+                assertThat(directoryCount).isLessThanOrEqualTo(8);
+                assertThat(sellerCount).isLessThanOrEqualTo(8);
+            }
+        } finally {
+            stats.setStatisticsEnabled(enabled);
+        }
+    }
+
+    private static void attachImage(long account, long id, boolean avatar) {
+        var purpose = avatar ? FilePurpose.ACCOUNT_AVATAR : FilePurpose.PRODUCT_IMAGE;
+        var target = new UploadRegistration.Target(avatar ? "account" : "product", id);
+        var env = http.app.getEnvironment();
+        var location = new Location(env.getRequiredProperty("OSS_BUCKET"),
+                env.getRequiredProperty("OSS_PREFIX") + "/" + purpose.value() + "/" + UUID.randomUUID());
+        var registry = http.app.getBean(FileRegistry.class);
+        Instant now = Instant.now();
+        var file = registry.register(new UploadRegistration.Draft(account, purpose, avatar ? null : target,
+                location, 8, "image/png", "integration", now, now.plusSeconds(300), now.plusSeconds(600)));
+        registry.markVerified(file.fileId(), account, "etag-" + file.fileId(), new VerifiedContent(8, "image/png"));
+        var references = http.app.getBean(FileReferences.class);
+        new TransactionTemplate(http.app.getBean(PlatformTransactionManager.class)).executeWithoutResult(status ->
+                references.attach(account, target, purpose, List.of(file.fileId()), avatar ? "avatar" : "image"));
     }
 
     @Test

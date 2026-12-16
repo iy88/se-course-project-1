@@ -749,8 +749,7 @@ public class ProductService {
             sellers.put(account.id(), account.displayName());
         }
         Map<Long, String> avatarsByAccount = avatars.currentUrls(sellerIds);
-        Map<Long, ImageRef> thumbnails = thumbnailImages(fileReferences.firstCurrent(
-                "product", productIds, "image"));
+        Map<Long, ImageRef> thumbnails = thumbnailImages(productIds);
         List<ProductSummary> items = new ArrayList<>();
         for (Product product : page) {
             List<CategoryRef> categories = categoriesByProduct.getOrDefault(product.id(), List.of()).stream()
@@ -786,8 +785,8 @@ public class ProductService {
         return images;
     }
 
-    private Map<Long, ImageRef> thumbnailImages(Map<Long, FileReferences.Reference> references) {
-        if (references.isEmpty()) {
+    private Map<Long, ImageRef> thumbnailImages(List<Long> productIds) {
+        if (productIds.isEmpty()) {
             return Map.of();
         }
         try {
@@ -795,17 +794,9 @@ public class ProductService {
                     client -> {
                         var objects = new OssFileObjects(client, oss.bucket(), oss.prefix());
                         Map<Long, ImageRef> thumbnails = new LinkedHashMap<>();
-                        for (var entry : references.entrySet()) {
-                            var reference = entry.getValue();
-                            try {
-                                var read = fileReads.prepare(reference.target(), reference.fileId(), objects,
-                                        () -> { });
-                                thumbnails.put(entry.getKey(), new ImageRef(Long.toString(reference.fileId()),
-                                        read.url().toString(), read.expiresAt()));
-                            } catch (RuntimeException unavailable) {
-                                // One unavailable thumbnail must not hide its product from the list.
-                            }
-                        }
+                        fileReads.thumbnails(productIds, objects).forEach((id, read) ->
+                                thumbnails.put(id, new ImageRef(Long.toString(read.fileId()),
+                                        read.url().toString(), read.expiresAt())));
                         return thumbnails;
                     });
         } catch (RuntimeException unavailable) {

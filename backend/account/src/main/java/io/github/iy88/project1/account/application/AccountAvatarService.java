@@ -57,21 +57,10 @@ public class AccountAvatarService {
         if (accountIds.isEmpty()) {
             return Map.of();
         }
-        boolean transactional = TransactionSynchronizationManager.isActualTransactionActive();
         Map<Long, String> urls = new LinkedHashMap<>();
         OssClients.use(oss.endpoint(), oss.region(), oss.accessKeyId(), oss.accessKeySecret(), client -> {
             var objects = new OssFileObjects(client, oss.bucket(), oss.prefix());
-            for (long accountId : accountIds) {
-                var target = new UploadRegistration.Target("account", accountId);
-                var current = references.current(target, "avatar");
-                if (current.isEmpty()) {
-                    continue;
-                }
-                var read = transactional
-                        ? reads.signInReadSnapshot(target, current.getFirst().fileId(), objects)
-                        : reads.prepare(target, current.getFirst().fileId(), objects, () -> { });
-                urls.put(accountId, read.url().toString());
-            }
+            reads.firstAvatars(accountIds, objects).forEach((id, read) -> urls.put(id, read.url().toString()));
             return null;
         });
         return Map.copyOf(urls);
