@@ -307,6 +307,7 @@ class ProductVisibilityIT {
         for (JsonNode item : body.path("items")) {
             ids.add(item.path("id").asString());
         }
+        assertThat(body.required("total").asLong()).isEqualTo(ids.size());
         return ids;
     }
 
