@@ -31,6 +31,37 @@ test.describe("product purchase request", () => {
     await expect(page.getByRole("heading", { name: "购买请求", exact: true })).toBeVisible();
   });
 
+  test("shows the purchase-specific conflict copy when the seller is frozen before submission", async ({
+    page,
+    api,
+  }) => {
+    api.signedIn = true;
+    await page.goto("/products/1001");
+    await expect(page.getByRole("heading", { name: "九成新机械键盘" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "发起购买请求" })).toBeEnabled();
+
+    await page.getByRole("button", { name: "发起购买请求" }).click();
+    const dialog = page.getByRole("dialog", { name: "发起购买请求" });
+    let attempts = 0;
+    await page.route("**/api/v1/products/1001/purchase-requests", async (route) => {
+      attempts += 1;
+      await route.fulfill({
+        status: 409,
+        json: { error: { code: "TRADE_FROZEN", message: "交易已冻结" } },
+      });
+    });
+
+    await dialog.getByRole("button", { name: "提交请求" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("交易冻结期间不能发起购买请求");
+    await expect.poll(() => attempts).toBe(1);
+    await expect(dialog).not.toContainText("发布、上下架商品");
+
+    await dialog.getByRole("button", { name: "提交请求" }).click();
+    await expect.poll(() => attempts).toBe(2);
+    await expect(dialog.getByRole("alert")).toHaveText("交易冻结期间不能发起购买请求");
+    await expect(page).toHaveURL(/\/products\/1001$/);
+  });
+
   test("publishes a product with its selected category and opens the review preview", async ({
     page,
     api,

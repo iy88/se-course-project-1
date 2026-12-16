@@ -361,6 +361,14 @@ export function problemMessage(error: unknown): string {
   return describeProblem(error).message;
 }
 
+/** Purchase dialog copy: keep the shared TRADE_FROZEN copy for publish/list actions. */
+export function purchaseProblemMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 409 && error.code === "TRADE_FROZEN") {
+    return "交易冻结期间不能发起购买请求";
+  }
+  return problemMessage(error);
+}
+
 /** True when the failure means the current session can no longer be used. */
 export function requiresLogin(error: unknown): boolean {
   return describeProblem(error).requiresLogin;
