@@ -2,10 +2,8 @@ package io.github.iy88.project1.api.seller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.iy88.project1.account.application.SessionService;
@@ -71,12 +69,12 @@ class SellerControllerTests {
                     assertThat(((BusinessError) error).code()).isEqualTo("AUTHENTICATION_REQUIRED");
                     assertThat(((BusinessError) error).status()).isEqualTo(401);
                 });
-        verify(queries, never()).view(org.mockito.ArgumentMatchers.anyLong(), anyInt(), anyInt());
+        verifyNoInteractions(queries);
     }
 
     @Test
     void rejectsIdentifiersThatAreNotPositiveDecimals() {
-        for (String value : new String[] {null, "", "abc", "0", "-1", "1.5", "+7", " 7", "999999999999999999999"}) {
+        for (String value : new String[] {null, "", "abc", "0", "07", "-1", "1.5", "+7", " 7", "9223372036854775808"}) {
             assertThatThrownBy(() -> controller.seller(value, null, null, new MockHttpServletRequest()))
                     .isInstanceOf(BusinessError.class)
                     .satisfies(error -> {
@@ -85,7 +83,7 @@ class SellerControllerTests {
                         assertThat(failure.status()).isEqualTo(422);
                     });
         }
-        verify(queries, never()).view(org.mockito.ArgumentMatchers.anyLong(), anyInt(), anyInt());
+        verifyNoInteractions(queries);
     }
 
     @Test
