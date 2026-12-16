@@ -107,8 +107,8 @@ final class SeedValidation {
             long visible = database.queryLong("""
                     select count(*) from product
                      where product_id = ? and lifecycle_state = 'public' and deleted_at is null
-                       and not exists (select 1 from product_display_restriction r
-                                        where r.product_id = product.product_id and r.released_at is null)
+                       and not exists (select 1 from public_product_block b
+                                        where b.product_id = product.product_id)
                     """, product);
             if (visible != 1) {
                 throw new IllegalStateException("A browse pool product is not publicly visible");

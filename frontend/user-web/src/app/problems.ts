@@ -37,6 +37,11 @@ const copy: Record<string, ProblemCopy> = {
     retryable: true,
     requiresLogin: false,
   },
+  ENTRY_SUPERSEDED: {
+    message: "登录入口已失效，请重新提交。",
+    retryable: true,
+    requiresLogin: false,
+  },
   ACCOUNT_WRITE_RESTRICTED: {
     message: "当前账户处于限制状态，该操作暂不可用。",
     retryable: false,
@@ -359,6 +364,14 @@ export function describeProblem(error: unknown): ProblemCopy {
 /** Convenience accessor used by views that only need the sentence. */
 export function problemMessage(error: unknown): string {
   return describeProblem(error).message;
+}
+
+/** Purchase dialog copy: keep the shared TRADE_FROZEN copy for publish/list actions. */
+export function purchaseProblemMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 409 && error.code === "TRADE_FROZEN") {
+    return "交易冻结期间不能发起购买请求";
+  }
+  return problemMessage(error);
 }
 
 /** True when the failure means the current session can no longer be used. */

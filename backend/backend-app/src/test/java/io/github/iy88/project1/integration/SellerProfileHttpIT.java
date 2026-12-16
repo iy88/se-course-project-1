@@ -1,13 +1,7 @@
 package io.github.iy88.project1.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import io.github.iy88.project1.api.seller.SellerProducts;
-import io.github.iy88.project1.product.application.ProductService;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -16,16 +10,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.dao.DataAccessResourceFailureException;
 
-/**
- * Public seller profile against the real PostgreSQL schema.
- *
- * <p>Only the product port is stubbed pending #198. The HTTP layer, sessions,
- * seller statistics and account restrictions use the normal infrastructure.
- */
 class SellerProfileHttpIT {
     private static final long PRODUCT = 900001L;
     private static final long CASE = 900001L;
@@ -37,20 +22,9 @@ class SellerProfileHttpIT {
     private static long cleanSeller;
     private static long manager;
 
-    @TestConfiguration(proxyBeanMethods = false)
-    static class ProductPageStub {
-        @Bean
-        SellerProducts sellerProducts() {
-            var products = mock(SellerProducts.class);
-            when(products.page(anyLong(), anyInt(), anyInt())).thenAnswer(call ->
-                    new ProductService.PageResult<>(List.of(), call.getArgument(1), call.getArgument(2), 0));
-            return products;
-        }
-    }
-
     @BeforeAll
     static void start() throws Exception {
-        http = HttpItSupport.start("seller-profile", ProductPageStub.class);
+        http = HttpItSupport.start("seller-profile");
         viewer = http.account("viewer", "user");
         activeBanSeller = http.accountId(http.account("active-ban", "user"));
         releasedBanSeller = http.accountId(http.account("released-ban", "user"));
@@ -153,56 +127,6 @@ class SellerProfileHttpIT {
                     removed_reason = 'moderation', removal_basis_ref = 'case:900001'
                 where trade_id = ? and removed_at is null
                 """).param(manager).param(tradeId).update()).isOne();
-    }
-
-    @Test
-    void forwardsSellerPage01IncludingBlocksAndOutOfRangePages() throws Exception {
-        long seller = http.accountId(http.account("seller-page-01", "user"));
-        var products = http.app.getBean(SellerProducts.class);
-        var ref = new ProductService.SellerRef(Long.toString(seller), "seller-page-01", null);
-        Instant created = Instant.parse("2026-03-01T10:00:00Z");
-        var first = new ProductService.PageResult<>(List.of(
-                new ProductService.ProductSummary("12", "A", 100, null, List.of(), ref, created),
-                new ProductService.ProductSummary("11", "B", 200, null, List.of(), ref, created)), 1, 2, 3);
-        var second = new ProductService.PageResult<>(List.of(
-                new ProductService.ProductSummary("10", "C", 300, null, List.of(), ref, created.minusSeconds(1))),
-                2, 2, 3);
-        when(products.page(seller, 1, 2)).thenReturn(first);
-        when(products.page(seller, 2, 2)).thenReturn(second);
-        when(products.page(seller, 3, 2)).thenReturn(new ProductService.PageResult<>(List.of(), 3, 2, 3));
-        assertPage(seller, 1, 3, "12", "11");
-        assertPage(seller, 2, 3, "10");
-        assertPage(seller, 3, 3);
-
-        // Simulate the port's response while this seller is frozen as a buyer in another trade.
-        when(products.page(seller, 1, 2)).thenReturn(new ProductService.PageResult<>(List.of(), 1, 2, 0));
-        assertPage(seller, 1, 0);
-        when(products.page(seller, 1, 2)).thenReturn(first);
-        assertPage(seller, 1, 3, "12", "11");
-        assertPage(seller, 2, 3, "10");
-        assertPage(seller, 3, 3);
-    }
-
-    private static void assertPage(long seller, int page, int total, String... ids) throws Exception {
-        var body = http.get(viewer, "/sellers/" + seller + "?page=" + page + "&page_size=2", 200);
-        var products = body.path("products");
-        assertThat(products.path("items").valueStream().map(item -> item.path("id").asString()).toList())
-                .containsExactly(ids);
-        assertThat(products.path("page").asInt()).isEqualTo(page);
-        assertThat(products.path("page_size").asInt()).isEqualTo(2);
-        assertThat(products.path("total").asInt()).isEqualTo(total);
-        assertThat(body.at("/ban/is_banned").asBoolean()).isFalse();
-        assertThat(body.at("/ban/has_ban_history").asBoolean()).isFalse();
-    }
-
-    @Test
-    void reportsProductDependencyFailureWithoutAnEmptyPage() throws Exception {
-        long seller = http.accountId(http.account("unavailable", "user"));
-        when(http.app.getBean(SellerProducts.class).page(seller, 1, 20))
-                .thenThrow(new DataAccessResourceFailureException("catalogue offline"));
-        var body = http.get(viewer, "/sellers/" + seller, 503);
-        assertThat(body.at("/error/code").asString()).isEqualTo("QUERY_DEPENDENCY_UNAVAILABLE");
-        assertThat(body.has("products")).isFalse();
     }
 
     @Test

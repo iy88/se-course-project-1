@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ApiError } from "../api/errors";
-import { describeProblem, problemMessage, requiresLogin } from "./problems";
+import { describeProblem, problemMessage, purchaseProblemMessage, requiresLogin } from "./problems";
 import {
   agreementStatusLabels,
   caseDecisionLabels,
@@ -39,6 +39,21 @@ describe("failure copy", () => {
     assert.equal(
       describeProblem(new ApiError(503, "SOMETHING_NEW", "raw")).message,
       "依赖服务暂时不可用，请稍后重试。",
+    );
+  });
+
+  it("uses purchase-specific copy only for a frozen purchase conflict", () => {
+    assert.equal(
+      purchaseProblemMessage(new ApiError(409, "TRADE_FROZEN", "交易已冻结")),
+      "交易冻结期间不能发起购买请求",
+    );
+    assert.equal(
+      purchaseProblemMessage(new ApiError(409, "PRODUCT_LOCKED", "locked")),
+      "商品存在未结束的占用，不能主动下架。",
+    );
+    assert.equal(
+      purchaseProblemMessage(new ApiError(403, "TRADE_FROZEN", "forbidden")),
+      "交易冻结期间不能发布、上下架商品。",
     );
   });
 

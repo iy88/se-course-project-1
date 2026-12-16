@@ -67,6 +67,31 @@ describe("admin routes", () => {
     assert.deepEqual(parseLocation("/banned"), { name: "banned" });
   });
 
+  it("reads the user directory keyword and one user's restriction sources", () => {
+    assert.deepEqual(parseLocation("/users"), { name: "users", keyword: "" });
+    assert.deepEqual(parseLocation("/users?keyword=%E6%97%A7%E4%B9%A6"), {
+      name: "users",
+      keyword: "旧书",
+    });
+    assert.deepEqual(parseLocation("/users/42/ban-cases"), {
+      name: "userBanCases",
+      accountId: "42",
+      status: "all",
+    });
+    assert.deepEqual(parseLocation("/users/42/ban-cases?status=released"), {
+      name: "userBanCases",
+      accountId: "42",
+      status: "released",
+    });
+    assert.deepEqual(parseLocation("/users/42/ban-cases?status=bogus"), {
+      name: "userBanCases",
+      accountId: "42",
+      status: "all",
+    });
+    // A non-numeric account segment is not a user route, so the list stays reachable.
+    assert.deepEqual(parseLocation("/users/abc/ban-cases"), { name: "users", keyword: "" });
+  });
+
   it("builds canonical hrefs that parse back to the same route", () => {
     const routes = [
       { name: "cases", ownership: "mine", kind: "product_review", keyword: "" },
@@ -76,6 +101,9 @@ describe("admin routes", () => {
       { name: "case", caseId: "422", ownership: "completed_mine", kind: "report", keyword: "旧书" },
       { name: "categories" },
       { name: "banned" },
+      { name: "users", keyword: "" },
+      { name: "users", keyword: "旧书" },
+      { name: "userBanCases", accountId: "42", status: "active" },
       { name: "notifications" },
       { name: "notifications", notificationId: "12" },
       {

@@ -1,5 +1,6 @@
 /* Pure route model for the administration shell. */
 import type { TodoKind, WorkbenchOwnership } from "../api/contracts";
+import type { RestrictionStatus } from "../api/users";
 
 export type Ownership = "unclaimed" | "mine";
 
@@ -16,6 +17,8 @@ export type AdminRoute =
   | { name: "categories" }
   | { name: "banned" }
   | { name: "statistics" }
+  | { name: "users"; keyword: string }
+  | { name: "userBanCases"; accountId: string; status: RestrictionStatus }
   | { name: "notifications"; notificationId?: string };
 
 const WORKBENCH_OWNERSHIP: WorkbenchOwnership[] = [
@@ -27,6 +30,8 @@ const WORKBENCH_OWNERSHIP: WorkbenchOwnership[] = [
 
 const TODO_KINDS: TodoKind[] = ["all", "product_review", "report", "dispute", "exception"];
 
+const RESTRICTION_STATUS: RestrictionStatus[] = ["all", "active", "released"];
+
 function parseOwnership(value: string | null): Ownership {
   return value === "mine" ? "mine" : "unclaimed";
 }
@@ -37,6 +42,10 @@ export function parseWorkbenchOwnership(value: string | null): WorkbenchOwnershi
 
 export function parseTodoKind(value: string | null): TodoKind {
   return TODO_KINDS.find((option) => option === value) ?? "all";
+}
+
+export function parseRestrictionStatus(value: string | null): RestrictionStatus {
+  return RESTRICTION_STATUS.find((option) => option === value) ?? "all";
 }
 
 /** Parse a browser location into the page the shell should render. */
@@ -73,6 +82,16 @@ export function parseLocation(location: string): AdminRoute {
       ? { name: "notifications", notificationId: segments[1] }
       : { name: "notifications" };
   }
+  if (segments[0] === "users") {
+    if (!segments[1] || !/^[1-9][0-9]*$/.test(segments[1])) {
+      return { name: "users", keyword: (query.get("keyword") ?? "").trim() };
+    }
+    return {
+      name: "userBanCases",
+      accountId: segments[1],
+      status: parseRestrictionStatus(query.get("status")),
+    };
+  }
   if (segments[0] === "categories") return { name: "categories" };
   if (segments[0] === "banned") return { name: "banned" };
   if (segments[0] === "statistics") return { name: "statistics" };
@@ -101,6 +120,12 @@ export function routeHref(route: AdminRoute): string {
       return "/categories";
     case "banned":
       return "/banned";
+    case "users": {
+      const keyword = route.keyword.trim();
+      return keyword ? `/users?keyword=${encodeURIComponent(keyword)}` : "/users";
+    }
+    case "userBanCases":
+      return `/users/${encodeURIComponent(route.accountId)}/ban-cases?status=${route.status}`;
     case "notifications":
       return route.notificationId ? `/notifications/${route.notificationId}` : "/notifications";
     case "statistics":

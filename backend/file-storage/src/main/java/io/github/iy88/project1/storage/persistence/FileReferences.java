@@ -79,6 +79,25 @@ public class FileReferences {
                 .stream().map(result -> result.snapshot()).toList();
     }
 
+    /** Resolve each authorized target's first reference and its file in the same snapshot. */
+    @Transactional(readOnly = true)
+    public Map<Long, FileRegistry.Entry> firstFiles(String type, Collection<Long> targets, String slot) {
+        requireText(type);
+        requireText(slot);
+        var ids = orderedIds(targets);
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, FileRegistry.Entry> result = new LinkedHashMap<>();
+        for (var row : files.firstFiles(type, ids, slot)) {
+            var entry = row.file().snapshot();
+            if ("verified".equals(entry.state())) {
+                result.put(row.targetId(), entry);
+            }
+        }
+        return result;
+    }
+
     /** Return the first reference per target in one query, ordered by target and reference ID. */
     @Transactional(readOnly = true)
     public Map<Long, Reference> firstCurrent(String targetType, Collection<Long> targetIds, String slot) {

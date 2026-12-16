@@ -96,6 +96,12 @@ class FileReferenceCoverageIT {
         transactions.executeWithoutResult(status -> references.attach(sellerId, retired,
                 FilePurpose.PRODUCT_IMAGE, List.of(fileId), "image"));
         http.put(other, "/me/favorites/" + retired.id(), null, 200);
+        var page = http.get(other, "/sellers/" + sellerId, 200).at("/products/items");
+        var cover = page.valueStream().filter(item -> title.equals(item.path("title").asString()))
+                .findFirst().orElseThrow().path("thumbnail");
+        assertThat(cover.path("file_id")).isEqualTo(listed.at("/thumbnail/file_id"));
+        assertThat(cover.path("url").asString()).startsWith("https://");
+
         var favorites = http.get(other, "/me/favorites", 200).path("items");
         assertThat(favorites.size()).isEqualTo(2);
         for (var row : favorites) {

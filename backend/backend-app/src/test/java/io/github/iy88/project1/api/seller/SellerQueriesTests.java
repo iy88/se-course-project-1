@@ -16,14 +16,11 @@ import io.github.iy88.project1.core.BusinessError;
 import io.github.iy88.project1.product.application.ProductService;
 import io.github.iy88.project1.trade.application.SellerTradeStats;
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 
 class SellerQueriesTests {
     private static final long SELLER = 7L;
@@ -41,15 +38,12 @@ class SellerQueriesTests {
         restrictions = mock(AccountRestrictions.class);
         tradeStats = mock(SellerTradeStats.class);
         products = mock(SellerProducts.class);
-        @SuppressWarnings("unchecked")
-        ObjectProvider<SellerProducts> provider = mock(ObjectProvider.class);
-        when(provider.getIfAvailable()).thenReturn(products);
-        queries = new SellerQueries(accounts, restrictions, tradeStats, provider,
-                new PageSettings(20, 100), clockProvider());
+        queries = new SellerQueries(accounts, restrictions, tradeStats, products,
+                new PageSettings(20, 100));
         when(accounts.profile(SELLER)).thenReturn(Optional.of(new AccountQueries.Profile(SELLER, "卖家", null)));
         when(tradeStats.forSeller(SELLER)).thenReturn(new SellerTradeStats.Stats(2, 1,
                 new BigDecimal("4.50"), 5));
-        when(restrictions.banState(SELLER, NOW)).thenReturn(new AccountRestrictions.BanState(false, true));
+        when(restrictions.banState(SELLER)).thenReturn(new AccountRestrictions.BanState(false, true, NOW));
         when(products.page(SELLER, 1, 20)).thenReturn(new ProductService.PageResult<>(
                 List.of(summary("12")), 1, 20, 1));
     }
@@ -86,19 +80,9 @@ class SellerQueriesTests {
 
     @Test
     void reportsAnUnavailableProductQueryInsteadOfAnEmptyPage() {
-        @SuppressWarnings("unchecked")
-        ObjectProvider<SellerProducts> missing = mock(ObjectProvider.class);
-        when(missing.getIfAvailable()).thenReturn(null);
-        SellerQueries withoutProducts = new SellerQueries(accounts, restrictions, tradeStats, missing,
-                new PageSettings(20, 100), clockProvider());
-
-        assertThatThrownBy(() -> withoutProducts.view(SELLER, 1, 20))
-                .isInstanceOf(BusinessError.class)
-                .satisfies(error -> {
-                    BusinessError failure = (BusinessError) error;
-                    assertThat(failure.code()).isEqualTo("QUERY_DEPENDENCY_UNAVAILABLE");
-                    assertThat(failure.status()).isEqualTo(503);
-                });
+        var failure = new org.springframework.dao.DataAccessResourceFailureException("catalogue offline");
+        when(products.page(SELLER, 1, 20)).thenThrow(failure);
+        assertThatThrownBy(() -> queries.view(SELLER, 1, 20)).isSameAs(failure);
     }
 
     @Test
@@ -121,13 +105,5 @@ class SellerQueriesTests {
     private static ProductService.ProductSummary summary(String id) {
         return new ProductService.ProductSummary(id, "商品", 100L, null, List.of(),
                 new ProductService.SellerRef("7", "卖家", null), NOW);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static ObjectProvider<Clock> clockProvider() {
-        ObjectProvider<Clock> provider = mock(ObjectProvider.class);
-        when(provider.getIfAvailable(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(Clock.fixed(NOW, ZoneOffset.UTC));
-        return provider;
     }
 }

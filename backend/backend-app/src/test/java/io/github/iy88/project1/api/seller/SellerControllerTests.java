@@ -42,6 +42,17 @@ class SellerControllerTests {
     }
 
     @Test
+    void reportsUnavailableCatalogue() {
+        when(queries.view(7L, null, null))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("catalogue offline"));
+        assertThatThrownBy(() -> controller.seller("7", null, null, new MockHttpServletRequest()))
+                .isInstanceOfSatisfying(BusinessError.class, failure -> {
+                    assertThat(failure.status()).isEqualTo(503);
+                    assertThat(failure.code()).isEqualTo("QUERY_DEPENDENCY_UNAVAILABLE");
+                });
+    }
+
+    @Test
     void returnsTheSnapshotAsNoStore() {
         SellerQueries.SellerView view = new SellerQueries.SellerView(
                 new ProductService.SellerRef("7", "卖家", null),

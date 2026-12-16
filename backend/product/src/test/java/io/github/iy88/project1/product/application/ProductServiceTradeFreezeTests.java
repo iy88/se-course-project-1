@@ -89,7 +89,8 @@ class ProductServiceTradeFreezeTests {
                 new CategorySettings(50, 100), fileReferences, mock(FileRead.class),
                 mock(ProductTradeHistory.class), mock(ProductEditNotices.class),
                 mock(CaseCommentAccess.class), mock(ProductCorrectionNotices.class), displayRestrictions,
-                provider, environment, mock(JdbcClient.class), manager, mock(AuditStore.class));
+                mock(PublicProductVisibility.class), provider, environment, mock(JdbcClient.class), manager,
+                mock(AuditStore.class));
     }
 
     @Test

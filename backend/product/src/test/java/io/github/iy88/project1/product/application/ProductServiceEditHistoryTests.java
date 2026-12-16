@@ -66,7 +66,8 @@ class ProductServiceEditHistoryTests {
                 new CategorySettings(50, 100), mock(FileReferences.class), mock(FileRead.class), tradeHistory,
                 (context, sellerId, productId, editId, title, visible, occurredAt) -> { },
                 mock(CaseCommentAccess.class), mock(ProductCorrectionNotices.class),
-                mock(ProductDisplayRestrictions.class), mock(), environment, mock(JdbcClient.class), manager,
+                mock(ProductDisplayRestrictions.class), mock(PublicProductVisibility.class), mock(), environment,
+                mock(JdbcClient.class), manager,
                 mock(AuditStore.class));
     }
 
