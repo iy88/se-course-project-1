@@ -32,8 +32,7 @@ public interface ProductRepository extends Repository<Product, Long> {
     @Query(value = """
             select p from Product p
             where p.deletedAt is null and p.lifecycleState = 'public'
-              and not exists (select r.id from ProductDisplayRestriction r
-                               where r.productId = p.id and r.releasedAt is null)
+              and not exists (select b.productId from PublicProductBlock b where b.productId = p.id)
               and (:keyword = '' or lower(p.title) like lower(concat('%', :keyword, '%'))
                    or lower(p.description) like lower(concat('%', :keyword, '%')))
               and (:minPrice is null or p.priceCents >= :minPrice)
@@ -47,8 +46,7 @@ public interface ProductRepository extends Repository<Product, Long> {
             countQuery = """
             select count(p) from Product p
             where p.deletedAt is null and p.lifecycleState = 'public'
-              and not exists (select r.id from ProductDisplayRestriction r
-                               where r.productId = p.id and r.releasedAt is null)
+              and not exists (select b.productId from PublicProductBlock b where b.productId = p.id)
               and (:keyword = '' or lower(p.title) like lower(concat('%', :keyword, '%'))
                    or lower(p.description) like lower(concat('%', :keyword, '%')))
               and (:minPrice is null or p.priceCents >= :minPrice)
@@ -61,6 +59,19 @@ public interface ProductRepository extends Repository<Product, Long> {
     Page<Product> search(@Param("keyword") String keyword, @Param("categoryIds") List<Long> categoryIds,
                          @Param("categoryCount") long categoryCount, @Param("minPrice") Long minPrice,
                          @Param("maxPrice") Long maxPrice, Pageable pageable);
+
+    @Query(value = """
+            select p from Product p
+            where p.sellerAccountId = :sellerId and p.deletedAt is null and p.lifecycleState = 'public'
+              and not exists (select b.productId from PublicProductBlock b where b.productId = p.id)
+            order by p.createdAt desc, p.id desc
+            """,
+            countQuery = """
+            select count(p) from Product p
+            where p.sellerAccountId = :sellerId and p.deletedAt is null and p.lifecycleState = 'public'
+              and not exists (select b.productId from PublicProductBlock b where b.productId = p.id)
+            """)
+    Page<Product> findPublicForSeller(@Param("sellerId") long sellerId, Pageable pageable);
 
     @Query("""
             select p.lifecycleState as state, count(p) as total

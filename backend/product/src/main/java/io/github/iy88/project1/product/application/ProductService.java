@@ -76,6 +76,7 @@ public class ProductService {
     private final CaseCommentAccess cases;
     private final ProductCorrectionNotices correctionNotices;
     private final ProductDisplayRestrictions displayRestrictions;
+    private final PublicProductVisibility publicVisibility;
     private final ObjectProvider<ProductTradeFreeze> tradeFreezes;
     private final OssSettings oss;
     private final TransactionTemplate transaction;
@@ -92,6 +93,7 @@ public class ProductService {
                           ProductEditNotices editNotices, CaseCommentAccess cases,
                           ProductCorrectionNotices correctionNotices,
                           ProductDisplayRestrictions displayRestrictions,
+                          PublicProductVisibility publicVisibility,
                           ObjectProvider<ProductTradeFreeze> tradeFreezes,
                           org.springframework.core.env.Environment environment,
                           JdbcClient jdbc, PlatformTransactionManager manager, AuditStore auditRecords) {
@@ -115,6 +117,7 @@ public class ProductService {
         this.cases = cases;
         this.correctionNotices = correctionNotices;
         this.displayRestrictions = displayRestrictions;
+        this.publicVisibility = publicVisibility;
         this.tradeFreezes = tradeFreezes;
         this.oss = new OssSettings(environment.getRequiredProperty("OSS_ENDPOINT"),
                 environment.getRequiredProperty("OSS_REGION"), environment.getRequiredProperty("OSS_BUCKET"),
@@ -531,6 +534,19 @@ public class ProductService {
         return new PageResult<>(items, currentPage, size, result.getTotalElements());
     }
 
+    /**
+     * Public seller page listing (E2). The caller resolves account visibility and paging
+     * defaults; this method owns the visibility filter, summary projection and count.
+     */
+    public PageResult<ProductSummary> publicProductsBySeller(long sellerAccountId, int page, int pageSize) {
+        if (page < 1 || pageSize < 1 || pageSize > settings.pageSizeMax()) {
+            throw new BusinessError("INPUT_INVALID", 422, "分页参数无效");
+        }
+        var result = products.findPublicForSeller(sellerAccountId, PageRequest.of(page - 1, pageSize));
+        List<ProductSummary> items = summaries(result.getContent());
+        return new PageResult<>(items, page, pageSize, result.getTotalElements());
+    }
+
     public ProductDetail detail(long viewerId, long productId) {
         Product product = products.findById(productId)
                 .filter(found -> detailVisibleTo(found, viewerId))
@@ -583,7 +599,7 @@ public class ProductService {
         return !product.deleted()
                 && (product.sellerAccountId() == viewerId
                 || (Product.PUBLIC.equals(product.lifecycleState()) || Product.IN_TRADE.equals(product.lifecycleState()))
-                && !displayRestrictions.hasActive(product.id()));
+                && !publicVisibility.isBlocked(product.id()));
     }
 
     public boolean ownsProduct(long accountId, long productId) {
@@ -733,8 +749,7 @@ public class ProductService {
             sellers.put(account.id(), account.displayName());
         }
         Map<Long, String> avatarsByAccount = avatars.currentUrls(sellerIds);
-        Map<Long, ImageRef> thumbnails = thumbnailImages(fileReferences.firstCurrent(
-                "product", productIds, "image"));
+        Map<Long, ImageRef> thumbnails = thumbnailImages(productIds);
         List<ProductSummary> items = new ArrayList<>();
         for (Product product : page) {
             List<CategoryRef> categories = categoriesByProduct.getOrDefault(product.id(), List.of()).stream()
@@ -770,8 +785,8 @@ public class ProductService {
         return images;
     }
 
-    private Map<Long, ImageRef> thumbnailImages(Map<Long, FileReferences.Reference> references) {
-        if (references.isEmpty()) {
+    private Map<Long, ImageRef> thumbnailImages(List<Long> productIds) {
+        if (productIds.isEmpty()) {
             return Map.of();
         }
         try {
@@ -779,17 +794,9 @@ public class ProductService {
                     client -> {
                         var objects = new OssFileObjects(client, oss.bucket(), oss.prefix());
                         Map<Long, ImageRef> thumbnails = new LinkedHashMap<>();
-                        for (var entry : references.entrySet()) {
-                            var reference = entry.getValue();
-                            try {
-                                var read = fileReads.prepare(reference.target(), reference.fileId(), objects,
-                                        () -> { });
-                                thumbnails.put(entry.getKey(), new ImageRef(Long.toString(reference.fileId()),
-                                        read.url().toString(), read.expiresAt()));
-                            } catch (RuntimeException unavailable) {
-                                // One unavailable thumbnail must not hide its product from the list.
-                            }
-                        }
+                        fileReads.thumbnails(productIds, objects).forEach((id, read) ->
+                                thumbnails.put(id, new ImageRef(Long.toString(read.fileId()),
+                                        read.url().toString(), read.expiresAt())));
                         return thumbnails;
                     });
         } catch (RuntimeException unavailable) {

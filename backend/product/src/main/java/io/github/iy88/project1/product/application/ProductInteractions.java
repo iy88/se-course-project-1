@@ -32,8 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>Visibility is decided from the current product state: a public or in-trade product exposes the
  * published list; a hidden product exposes the reader's own comments, a seller their own thread, and
- * a claimed manager the case's necessary scope. Display restrictions are applied by the enforcement
- * work package through the product state this class reads, so the rule stays in one place.
+ * a claimed manager the case's necessary scope. Public visibility is resolved through the
+ * product-owned visibility view so display restrictions and trade freezes stay in one place.
  */
 @Service
 @Profile("infrastructure")
@@ -47,7 +47,7 @@ public class ProductInteractions {
     private final CaseCommentAccess cases;
     private final CommentAccountAccess accounts;
     private final ProductSettings settings;
-    private final ProductDisplayRestrictions displayRestrictions;
+    private final PublicProductVisibility publicVisibility;
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final TransactionTemplate transaction;
@@ -56,16 +56,16 @@ public class ProductInteractions {
     public ProductInteractions(ProductRepository products, ProductService productDetails,
                                ProductInteractionStore store, CaseCommentAccess cases,
                                CommentAccountAccess accounts, ProductSettings settings,
-                               ProductDisplayRestrictions displayRestrictions,
+                               PublicProductVisibility publicVisibility,
                                ApplicationEventPublisher events, PlatformTransactionManager transactionManager,
                                ObjectProvider<Clock> clocks) {
-        this(products, productDetails, store, cases, accounts, settings, displayRestrictions, events,
+        this(products, productDetails, store, cases, accounts, settings, publicVisibility, events,
                 transactionManager, clocks.getIfAvailable(Clock::systemUTC));
     }
 
     ProductInteractions(ProductRepository products, ProductService productDetails,
                         ProductInteractionStore store, CaseCommentAccess cases, CommentAccountAccess accounts,
-                        ProductSettings settings, ProductDisplayRestrictions displayRestrictions,
+                        ProductSettings settings, PublicProductVisibility publicVisibility,
                         ApplicationEventPublisher events, PlatformTransactionManager transactionManager, Clock clock) {
         this.products = products;
         this.productDetails = productDetails;
@@ -73,7 +73,7 @@ public class ProductInteractions {
         this.cases = cases;
         this.accounts = accounts;
         this.settings = settings;
-        this.displayRestrictions = displayRestrictions;
+        this.publicVisibility = publicVisibility;
         this.events = events;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -153,7 +153,7 @@ public class ProductInteractions {
     private boolean reportableCommentThread(Product product, ProductComment comment, long viewerId) {
         var root = comment.topLevel() ? Optional.of(comment) : store.comment(comment.parentCommentId());
         return root.filter(parent -> parent.productId() == product.id() && parent.topLevel() && parent.published())
-                .filter(parent -> baseVisible(product) || parent.authorAccountId() == viewerId).isPresent();
+                .filter(parent -> publiclyVisible(product) || parent.authorAccountId() == viewerId).isPresent();
     }
 
     public CommentView createComment(long viewerId, long productId, String body) {
@@ -414,10 +414,10 @@ public class ProductInteractions {
         }
         Map<Long, Product> productsById = products.findByIdIn(productIds).stream()
                 .collect(Collectors.toMap(value -> value.id(), product -> product));
-        Set<Long> restricted = displayRestrictions.activeProductIds(productsById.keySet());
+        Set<Long> blocked = publicVisibility.blockedIds(productsById.keySet());
         List<Product> validProducts = rows.stream()
                 .map(row -> productsById.get(row.productId()))
-                .filter(product -> product != null && baseVisible(product) && !restricted.contains(product.id()))
+                .filter(product -> product != null && baseVisible(product) && !blocked.contains(product.id()))
                 .toList();
         Map<Long, ProductService.ProductSummary> summaries = productDetails.summaries(validProducts).stream()
                 .collect(Collectors.toMap(summary -> Long.parseLong(summary.id()), summary -> summary));
@@ -505,7 +505,7 @@ public class ProductInteractions {
 
     /** A comment or favourite needs a product that is currently shown to the public. */
     private boolean publiclyVisible(Product product) {
-        return baseVisible(product) && !displayRestrictions.hasActive(product.id());
+        return baseVisible(product) && !publicVisibility.isBlocked(product.id());
     }
 
     private static boolean baseVisible(Product product) {

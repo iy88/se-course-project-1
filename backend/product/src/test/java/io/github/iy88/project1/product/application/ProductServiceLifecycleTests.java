@@ -146,8 +146,8 @@ class ProductServiceLifecycleTests {
                 new ProductSettings(100, 5_000, 100_000_000, 20, 100, 9, 500, 10, 60),
                 new CategorySettings(50, 100), fileReferences, mock(FileRead.class),
                 mock(ProductTradeHistory.class), editNotices, mock(CaseCommentAccess.class),
-                mock(ProductCorrectionNotices.class), displayRestrictions, freezeProvider, environment,
-                jdbc, manager, auditRecords);
+                mock(ProductCorrectionNotices.class), displayRestrictions, mock(PublicProductVisibility.class),
+                freezeProvider, environment, jdbc, manager, auditRecords);
     }
 
     @Test

@@ -11,6 +11,17 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 interface FileRecordRepository extends Repository<FileRecord, Long> {
+    record TargetFile(long targetId, FileRecord file) {}
+
+    @Query("""
+            select new io.github.iy88.project1.storage.persistence.FileRecordRepository$TargetFile(r.targetId, f)
+            from FileReference r join FileRecord f on f.id = r.fileId
+            where r.targetType = :type and r.targetId in :ids and r.slot = :slot
+              and r.id = (select min(x.id) from FileReference x
+                          where x.targetType = r.targetType and x.targetId = r.targetId and x.slot = r.slot)
+            """)
+    List<TargetFile> firstFiles(String type, List<Long> ids, String slot);
+
     FileRecord save(FileRecord record);
 
     Optional<FileRecord> findById(long id);
