@@ -251,15 +251,20 @@ class BanExpiryHttpIT {
 
     @Test
     void workerRetriesAfterProductFailureAndPreservesAttribution() throws Exception {
-        long trade = activeTrade(product());
+        long visibleProduct = product();
+        long trade = activeTrade(visibleProduct);
         var task = timed();
         var path = liftPath();
         due(task);
+        assertThat(http.get(buyer, "/products/" + visibleProduct, 404)
+                .path("error").path("code").asString()).isEqualTo("RESOURCE_NOT_VISIBLE");
         Failures.product = true;
         worker.run(task);
         assertThat(db.sql("select last_error from task_schedule where task_id = ?")
                 .param(task.id()).query(String.class).single()).isEqualTo("PRODUCT_FIXTURE");
         assertThat(ban().path("can_lift").asBoolean()).isTrue();
+        assertThat(http.get(buyer, "/products/" + visibleProduct, 404)
+                .path("error").path("code").asString()).isEqualTo("RESOURCE_NOT_VISIBLE");
         db.sql("update task_schedule set next_attempt_at = now() where task_id = ?").param(task.id()).update();
         var stream = http.app.getBean(TaskStream.class);
         stream.enqueueDue();
@@ -277,6 +282,8 @@ class BanExpiryHttpIT {
                    and a.actor_kind = 'system' and (a.facts->>'authorizer_account_id')::bigint = b.applied_by
                 """).param(caseId).query(Long.class).single()).isOne();
         assertThat(http.get(buyer, "/trades/" + trade, 200).at("/freeze/active").asBoolean(true)).isFalse();
+        assertThat(http.get(buyer, "/products/" + visibleProduct, 200).path("id").asString())
+                .isEqualTo(Long.toString(visibleProduct));
     }
 
     @Test
@@ -407,6 +414,8 @@ class BanExpiryHttpIT {
                 """.formatted(thread), 201);
         claim(http.account("other-reporter", "user"));
         var second = timed();
+        assertThat(http.get(buyer, "/products/" + pendingProduct, 404)
+                .path("error").path("code").asString()).isEqualTo("RESOURCE_NOT_VISIBLE");
         var before = http.get(buyer, "/trades/" + trade, 200);
         assertThat(before.at("/wait/paused").asBoolean()).isTrue();
         var remaining = before.at("/wait/remaining_seconds").asLong();
@@ -438,10 +447,14 @@ class BanExpiryHttpIT {
         var paused = http.get(buyer, "/trades/" + trade, 200);
         assertThat(paused.at("/freeze/active").asBoolean()).isTrue();
         assertThat(paused.at("/wait/remaining_seconds").asLong()).isEqualTo(remaining);
+        assertThat(http.get(buyer, "/products/" + pendingProduct, 404)
+                .path("error").path("code").asString()).isEqualTo("RESOURCE_NOT_VISIBLE");
         due(second);
         stream.enqueueDue();
         stream.consume();
         completed(second, "expiry");
+        assertThat(http.get(buyer, "/products/" + pendingProduct, 200).path("id").asString())
+                .isEqualTo(Long.toString(pendingProduct));
         var resumed = http.get(buyer, "/trades/" + trade, 200);
         assertThat(resumed.at("/freeze/active").asBoolean(true)).isFalse();
         assertThat(resumed.at("/wait/paused").asBoolean(true)).isFalse();
