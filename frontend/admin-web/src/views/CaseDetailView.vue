@@ -199,20 +199,8 @@ function messageSide(senderKind: string | null): "manager" | "account" | "system
   return "account";
 }
 
-function userProductHref(productId: string): string {
-  const path = `/products/${encodeURIComponent(productId)}`;
-  const query = new URLSearchParams({ case_id: props.caseId });
-  if (typeof window === "undefined") return `${path}?${query}`;
-  const target = new URL(window.location.href);
-  if (target.port === "3001") {
-    target.port = "3000";
-  } else if (target.hostname.startsWith("admin.")) {
-    target.hostname = `mobile.${target.hostname.slice("admin.".length)}`;
-  }
-  target.pathname = path;
-  target.search = query.toString();
-  target.hash = "";
-  return target.toString();
+function snapshotHref(productId: string): string {
+  return `/cases/${encodeURIComponent(props.caseId)}?product_snapshot=${encodeURIComponent(productId)}`;
 }
 
 const actions = computed(() => new Set(detail.value?.available_actions ?? []));
@@ -426,7 +414,7 @@ onUnmounted(() => {
                 </dl>
                 <a
                   class="text-link"
-                  :href="userProductHref(reportedObject.product.id)"
+                  :href="snapshotHref(reportedObject.product.id)"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -436,7 +424,7 @@ onUnmounted(() => {
               <a
                 v-else-if="reportedObject.target_type === 'product'"
                 class="text-link"
-                :href="userProductHref(reportedObject.target_id)"
+                :href="snapshotHref(reportedObject.target_id)"
                 target="_blank"
                 rel="noopener noreferrer"
               >

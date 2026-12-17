@@ -13,7 +13,7 @@ export interface WorkbenchFilters {
 export type AdminRoute =
   | { name: "review"; auditId: string }
   | ({ name: "cases" } & WorkbenchFilters)
-  | ({ name: "case"; caseId: string; anchor?: string } & WorkbenchFilters)
+  | ({ name: "case"; caseId: string; snapshotId?: string; anchor?: string } & WorkbenchFilters)
   | { name: "categories" }
   | { name: "banned" }
   | { name: "statistics" }
@@ -61,6 +61,7 @@ export function parseLocation(location: string): AdminRoute {
     return reviewWorkbench(parseOwnership(query.get("ownership")));
   }
   if (segments[0] === "cases") {
+    const snapshotId = query.get("product_snapshot");
     const filters = {
       ownership: parseWorkbenchOwnership(query.get("ownership")),
       kind: parseTodoKind(query.get("kind")),
@@ -71,6 +72,7 @@ export function parseLocation(location: string): AdminRoute {
           name: "case",
           caseId: segments[1],
           ...filters,
+          ...(snapshotId && /^[1-9][0-9]*$/.test(snapshotId) ? { snapshotId } : {}),
           ...(anchor && /^case-(action|supplement|evidence|message)-[1-9][0-9]*$/.test(anchor)
             ? { anchor }
             : {}),
@@ -110,6 +112,8 @@ export function routeHref(route: AdminRoute): string {
     case "cases":
     case "case": {
       const query = new URLSearchParams({ ownership: route.ownership, kind: route.kind });
+      if (route.name === "case" && route.snapshotId)
+        query.set("product_snapshot", route.snapshotId);
       const keyword = route.keyword.trim();
       if (keyword) query.set("keyword", keyword);
       const path = route.name === "case" ? `/cases/${encodeURIComponent(route.caseId)}` : "/cases";

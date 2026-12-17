@@ -37,15 +37,8 @@ export function searchProducts(
   });
 }
 
-export function getProduct(
-  productId: string,
-  signal?: AbortSignal,
-  caseId?: string,
-): Promise<ProductDetail> {
-  return request<ProductDetail>("GET", `/products/${productId}`, {
-    signal,
-    query: { case_id: caseId },
-  });
+export function getProduct(productId: string, signal?: AbortSignal): Promise<ProductDetail> {
+  return request<ProductDetail>("GET", `/products/${productId}`, { signal });
 }
 
 export function createProduct(
