@@ -142,3 +142,48 @@ test("the management timeline separates expiry plans from actual releases", asyn
   await expect(results.nth(4)).toContainText("账户 #31");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("reported product opens the snapshot scoped to the claimed case", async ({
+  page,
+  baseURL,
+}) => {
+  const product = { id: "21", title: "课本", description: "举报时的内容" };
+  await page.route("**/api/v1/cases/41", (route) =>
+    route.fulfill({
+      json: {
+        ...detail,
+        available_actions: [],
+        reported_object: { target_type: "product", target_id: "21", product },
+      },
+    }),
+  );
+  const session = page.waitForResponse("**/api/v1/account/session");
+  await page.goto("/cases/41");
+  const identity = await (await session).json();
+  await page
+    .context()
+    .route("**/api/v1/account/session", (route) => route.fulfill({ json: identity }));
+  await page.context().route("**/api/v1/products/21?case_id=41", (route) =>
+    route.fulfill({
+      json: { ...product, price_cents: 1200, updated_at: "2026-01-01T12:00:00Z" },
+    }),
+  );
+  const opened = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "在新标签页打开商品快照" }).click();
+  const popup = await opened;
+  await expect(popup).toHaveURL(`${baseURL}/cases/41?product_snapshot=21`);
+  await expect(popup.getByText("举报时的内容")).toBeVisible();
+  await expect(popup.getByText("¥12.00")).toBeVisible();
+});
+
+test("a manager without the claim cannot read a copied snapshot link", async ({ page }) => {
+  await page.route("**/api/v1/products/21?case_id=41", (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: "RESOURCE_NOT_VISIBLE", message: "商品不存在" } },
+    }),
+  );
+  await page.goto("/cases/41?product_snapshot=21");
+  await expect(page.getByText(/当前账号无权查看/)).toBeVisible();
+  await expect(page.getByText("举报时的内容")).toHaveCount(0);
+});

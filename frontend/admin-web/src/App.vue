@@ -8,6 +8,7 @@ import PageFeedback from "../../shared/PageFeedback.vue";
 import UiIcon from "../../shared/UiIcon.vue";
 import LoginView from "./views/LoginView.vue";
 import BannedScopeView from "./views/BannedScopeView.vue";
+import CaseProductSnapshot from "./views/CaseProductSnapshot.vue";
 import CaseDetailView from "./views/CaseDetailView.vue";
 import CaseQueueView from "./views/CaseQueueView.vue";
 import CategoriesView from "./views/CategoriesView.vue";
@@ -292,6 +293,12 @@ function goBack(): void {
           :ownership="workbench.ownership"
           :kind="workbench.kind"
           :keyword="workbench.keyword"
+        />
+        <CaseProductSnapshot
+          v-else-if="route.name === 'case' && route.snapshotId"
+          :key="`${route.caseId}:${route.snapshotId}`"
+          :case-id="route.caseId"
+          :product-id="route.snapshotId"
         />
         <CaseDetailView
           v-else-if="route.name === 'case'"

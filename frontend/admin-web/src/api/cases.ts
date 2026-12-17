@@ -311,3 +311,17 @@ export function liftCaseEnforcement(
     { body: { reason }, idempotencyKey },
   );
 }
+
+export interface CaseProductSnapshot {
+  title: string;
+  description: string;
+  price_cents: number;
+  updated_at: string;
+}
+
+export function readCaseProductSnapshot(caseId: string, productId: string, signal: AbortSignal) {
+  return request<CaseProductSnapshot>("GET", `/products/${encodeURIComponent(productId)}`, {
+    query: { case_id: caseId },
+    signal,
+  });
+}

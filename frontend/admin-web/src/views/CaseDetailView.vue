@@ -199,19 +199,8 @@ function messageSide(senderKind: string | null): "manager" | "account" | "system
   return "account";
 }
 
-function userProductHref(productId: string): string {
-  const path = `/products/${encodeURIComponent(productId)}`;
-  if (typeof window === "undefined") return path;
-  const target = new URL(window.location.href);
-  if (target.port === "3001") {
-    target.port = "3000";
-  } else if (target.hostname.startsWith("admin.")) {
-    target.hostname = `mobile.${target.hostname.slice("admin.".length)}`;
-  }
-  target.pathname = path;
-  target.search = "";
-  target.hash = "";
-  return target.toString();
+function snapshotHref(productId: string): string {
+  return `/cases/${encodeURIComponent(props.caseId)}?product_snapshot=${encodeURIComponent(productId)}`;
 }
 
 const actions = computed(() => new Set(detail.value?.available_actions ?? []));
@@ -425,21 +414,21 @@ onUnmounted(() => {
                 </dl>
                 <a
                   class="text-link"
-                  :href="userProductHref(reportedObject.product.id)"
+                  :href="snapshotHref(reportedObject.product.id)"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  在新标签页打开商品
+                  在新标签页打开商品快照
                 </a>
               </div>
               <a
                 v-else-if="reportedObject.target_type === 'product'"
                 class="text-link"
-                :href="userProductHref(reportedObject.target_id)"
+                :href="snapshotHref(reportedObject.target_id)"
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                在新标签页打开商品
+                在新标签页打开商品快照
               </a>
               <p v-else-if="reportedObject.target_type === 'account'" class="muted">
                 未记录来源商品。
