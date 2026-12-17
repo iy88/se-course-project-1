@@ -100,3 +100,14 @@ test.describe("product purchase request", () => {
     ).toBeVisible();
   });
 });
+
+test("case snapshots request the scoped product without public actions", async ({ page, api }) => {
+  api.signedIn = true;
+  const request = page.waitForRequest("**/api/v1/products/1001?case_id=41");
+  await page.goto("/products/1001?case_id=41");
+  await request;
+  const snapshot = page.getByRole("region", { name: "商品快照" });
+  await expect(snapshot.getByText("九成新机械键盘")).toBeVisible();
+  await expect(page.getByRole("button", { name: "发起购买请求" })).toHaveCount(0);
+  await expect(page.getByText("商品评论", { exact: true })).toHaveCount(0);
+});

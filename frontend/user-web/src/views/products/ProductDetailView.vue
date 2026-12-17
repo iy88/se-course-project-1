@@ -46,7 +46,14 @@ const route = useRoute();
 const router = useRouter();
 const productId = computed(() => String(route.params.productId ?? ""));
 
-const product = useAsyncData<ProductDetail>((signal) => getProduct(productId.value, signal));
+const caseId = computed(() => route.query.case_id);
+const product = useAsyncData<ProductDetail>((signal) => {
+  const id = caseId.value;
+  if (id !== undefined && (typeof id !== "string" || !/^[1-9]\d*$/.test(id))) {
+    throw new Error("事项编号无效");
+  }
+  return getProduct(productId.value, signal, id);
+});
 const keys = new IdempotencyKeys();
 
 const purchaseNote = ref("");
@@ -93,7 +100,10 @@ const ownerGuidance = computed(() => {
   }
 });
 
-watch(productId, () => {
+watch([productId, caseId], () => {
+  product.data.value = null;
+  purchaseOpen.value = false;
+  cancelOpen.value = false;
   relistOpen.value = false;
   activeImageIndex.value = 0;
   void product.run();
@@ -204,6 +214,22 @@ async function confirmOffShelf(): Promise<void> {
       :error="product.error.value"
       @retry="product.run"
     />
+    <section v-else-if="caseId && product.data.value" class="product-page" aria-label="商品快照">
+      <header class="product-head__copy">
+        <p class="product-head__eyebrow">事项 #{{ caseId }} · 商品 #{{ productId }} · 只读快照</p>
+        <h1 class="break-anywhere">{{ product.data.value.title }}</h1>
+        <p class="product-head__meta">
+          快照时间 {{ formatDateTime(product.data.value.updated_at) }}
+        </p>
+      </header>
+      <div class="summary">
+        <p class="summary__price amount">{{ formatCents(product.data.value.price_cents) }}</p>
+        <div class="summary__description">
+          <h2>商品描述</h2>
+          <p class="pre-line break-anywhere">{{ product.data.value.description }}</p>
+        </div>
+      </div>
+    </section>
     <template v-else-if="product.data.value">
       <div class="product-page">
         <header class="product-head">

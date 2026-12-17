@@ -142,3 +142,21 @@ test("the management timeline separates expiry plans from actual releases", asyn
   await expect(results.nth(4)).toContainText("账户 #31");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("reported product opens the snapshot scoped to the claimed case", async ({ page }) => {
+  const product = { id: "21", title: "课本", description: "举报时的内容" };
+  await page.route("**/api/v1/cases/41", (route) =>
+    route.fulfill({
+      json: {
+        ...detail,
+        available_actions: [],
+        reported_object: { target_type: "product", target_id: "21", product },
+      },
+    }),
+  );
+  await page.goto("/cases/41");
+  await expect(page.getByRole("link", { name: "在新标签页打开商品快照" })).toHaveAttribute(
+    "href",
+    /\/products\/21\?case_id=41$/,
+  );
+});

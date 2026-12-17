@@ -201,7 +201,8 @@ function messageSide(senderKind: string | null): "manager" | "account" | "system
 
 function userProductHref(productId: string): string {
   const path = `/products/${encodeURIComponent(productId)}`;
-  if (typeof window === "undefined") return path;
+  const query = new URLSearchParams({ case_id: props.caseId });
+  if (typeof window === "undefined") return `${path}?${query}`;
   const target = new URL(window.location.href);
   if (target.port === "3001") {
     target.port = "3000";
@@ -209,7 +210,7 @@ function userProductHref(productId: string): string {
     target.hostname = `mobile.${target.hostname.slice("admin.".length)}`;
   }
   target.pathname = path;
-  target.search = "";
+  target.search = query.toString();
   target.hash = "";
   return target.toString();
 }
@@ -429,7 +430,7 @@ onUnmounted(() => {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  在新标签页打开商品
+                  在新标签页打开商品快照
                 </a>
               </div>
               <a
@@ -439,7 +440,7 @@ onUnmounted(() => {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                在新标签页打开商品
+                在新标签页打开商品快照
               </a>
               <p v-else-if="reportedObject.target_type === 'account'" class="muted">
                 未记录来源商品。
