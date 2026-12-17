@@ -1,0 +1,70 @@
+﻿文件路径,变更,涉及 PR,主要职责,新增,删除,净增,增删合计,保守复算保留为业务实现
+backend/account/src/main/java/io/github/iy88/project1/account/application/AccountAvatarService.java,修改,#205,业务功能实现,1,12,-11,13,是
+backend/account/src/main/java/io/github/iy88/project1/account/application/AccountRestrictions.java,修改,#204 / #202,业务功能实现,74,10,64,84,是
+backend/account/src/main/java/io/github/iy88/project1/account/application/ManagementAccountDirectory.java,新增,#203,业务功能实现,160,0,160,160,是
+backend/backend-app/src/main/java/io/github/iy88/project1/api/cases/BanExpiryHandler.java,新增,#202,业务功能实现,115,0,115,115,是
+backend/backend-app/src/main/java/io/github/iy88/project1/api/cases/CaseAdminController.java,修改,#202,业务功能实现,5,2,3,7,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/cases/CaseController.java,修改,#202,业务功能实现,5,2,3,7,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/cases/CaseHttpConfiguration.java,修改,#202,参数传递与依赖装配,8,2,6,10,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/cases/CaseIds.java,修改,#202,业务与分层混合,6,1,5,7,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/cases/CaseRequests.java,修改,#202,业务与分层混合,21,1,20,22,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/cases/CoordinatingCaseEnforcement.java,修改,#202,参数传递与依赖装配,9,0,9,9,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/cases/SubjectCaseEnforcement.java,修改,#202,业务与分层混合,40,17,23,57,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/cases/TradeCaseEnforcement.java,修改,#202,参数传递与依赖装配,1,1,0,2,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/idempotency/IdempotencyFilter.java,修改,#202,业务功能实现,4,0,4,4,是
+backend/backend-app/src/main/java/io/github/iy88/project1/api/management/ManagementDirectoryController.java,新增,#203,业务功能实现,98,0,98,98,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/management/ManagementDirectoryQueries.java,新增,#203,业务功能实现,128,0,128,128,是
+backend/backend-app/src/main/java/io/github/iy88/project1/api/seller/SellerController.java,新增,#204,业务功能实现,60,0,60,60,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/seller/SellerProductConfiguration.java,新增,#204,参数传递与依赖装配,15,0,15,15,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/seller/SellerProducts.java,新增,#204,参数传递与依赖装配,8,0,8,8,否
+backend/backend-app/src/main/java/io/github/iy88/project1/api/seller/SellerQueries.java,新增,#204,业务功能实现,74,0,74,74,是
+backend/backend-core/src/main/java/io/github/iy88/project1/core/BanReleaseAttribution.java,新增,#202,业务功能实现,27,0,27,27,是
+backend/case-management/src/main/java/io/github/iy88/project1/casemanagement/application/CaseApplication.java,修改,#202,业务与分层混合,88,26,62,114,否
+backend/case-management/src/main/java/io/github/iy88/project1/casemanagement/application/CaseCommands.java,修改,#202,业务与分层混合,11,1,10,12,否
+backend/case-management/src/main/java/io/github/iy88/project1/casemanagement/application/CaseDetailQueries.java,修改,#202,业务与分层混合,11,1,10,12,否
+backend/case-management/src/main/java/io/github/iy88/project1/casemanagement/application/CaseEnforcementInstructions.java,修改,#202,参数传递与依赖装配,1,1,0,2,否
+backend/case-management/src/main/java/io/github/iy88/project1/casemanagement/application/CasePorts.java,修改,#202,接口与数据适配,27,41,-14,68,否
+backend/case-management/src/main/java/io/github/iy88/project1/casemanagement/application/CaseRecords.java,修改,#202,参数传递与依赖装配,4,0,4,4,否
+backend/case-management/src/main/java/io/github/iy88/project1/casemanagement/persistence/CaseLifecycleStore.java,修改,#202,业务功能实现,37,6,31,43,是
+backend/database-migrations/src/main/resources/db/migration/V30_198__create_public_product_block_view.sql,新增,#205,业务功能实现,17,0,17,17,是
+backend/database-migrations/src/main/resources/db/migration/V31_201__account_ban_expiry.sql,新增,#202,业务功能实现,5,0,5,5,是
+backend/file-storage/src/main/java/io/github/iy88/project1/storage/application/FileRead.java,修改,#205,业务功能实现,23,0,23,23,是
+backend/file-storage/src/main/java/io/github/iy88/project1/storage/persistence/FileRecordRepository.java,修改,#205,业务功能实现,11,0,11,11,是
+backend/file-storage/src/main/java/io/github/iy88/project1/storage/persistence/FileReferences.java,修改,#205,业务功能实现,19,0,19,19,是
+backend/product/src/main/java/io/github/iy88/project1/product/application/ProductDisplayRestrictions.java,修改,#202,业务功能实现,15,0,15,15,是
+backend/product/src/main/java/io/github/iy88/project1/product/application/ProductInteractions.java,修改,#205,业务与分层混合,11,11,0,22,否
+backend/product/src/main/java/io/github/iy88/project1/product/application/ProductService.java,修改,#205,业务与分层混合,23,16,7,39,否
+backend/product/src/main/java/io/github/iy88/project1/product/application/PublicProductVisibility.java,新增,#205,业务功能实现,44,0,44,44,是
+backend/product/src/main/java/io/github/iy88/project1/product/persistence/JdbcProductInteractionStore.java,修改,#205,业务功能实现,2,2,0,4,是
+backend/product/src/main/java/io/github/iy88/project1/product/persistence/ProductRepository.java,修改,#205,业务功能实现,15,4,11,19,是
+backend/product/src/main/java/io/github/iy88/project1/product/persistence/PublicProductBlock.java,新增,#205,接口与数据适配,29,0,29,29,否
+backend/product/src/main/java/io/github/iy88/project1/product/persistence/PublicProductBlockRepository.java,新增,#205,业务功能实现,15,0,15,15,否
+backend/trade/src/main/java/io/github/iy88/project1/trade/application/SellerTradeStats.java,新增,#204,业务功能实现,75,0,75,75,是
+frontend/admin-web/src/App.vue,修改,#203 / #206,业务功能实现,31,0,31,31,否
+frontend/admin-web/src/api/cases.ts,修改,#202 / #206,接口与数据适配,17,14,3,31,否
+frontend/admin-web/src/api/users.ts,新增,#203,接口与数据适配,55,0,55,55,否
+frontend/admin-web/src/app/labels.ts,修改,#203,业务功能实现,9,0,9,9,是
+frontend/admin-web/src/app/routes.ts,修改,#203 / #206,业务功能实现,30,1,29,31,否
+frontend/admin-web/src/views/BanDurationField.vue,新增,#202,业务功能实现,34,0,34,34,是
+frontend/admin-web/src/views/CaseAppealsSection.vue,修改,#202,业务与分层混合,16,3,13,19,否
+frontend/admin-web/src/views/CaseDecisionForm.vue,修改,#202,业务与分层混合,9,1,8,10,否
+frontend/admin-web/src/views/CaseDetailView.vue,修改,#202 / #206,业务功能实现,65,18,47,83,是
+frontend/admin-web/src/views/CaseProductSnapshot.vue,新增,#206,业务功能实现,43,0,43,43,是
+frontend/admin-web/src/views/ManagementUsersView.vue,新增,#203,业务功能实现,180,0,180,180,是
+frontend/admin-web/src/views/UserBanCasesView.vue,新增,#203,业务功能实现,160,0,160,160,是
+frontend/admin-web/src/views/useCaseAppeals.ts,修改,#202,接口与数据适配,2,0,2,2,否
+frontend/admin-web/src/views/useCaseDecision.ts,修改,#202,业务与分层混合,6,0,6,6,否
+frontend/user-web/src/api/account.ts,修改,#203,业务与分层混合,21,17,4,38,否
+frontend/user-web/src/api/entry-ticket.ts,新增,#203,业务功能实现,49,0,49,49,是
+frontend/user-web/src/api/sellers.ts,新增,#204,接口与数据适配,43,0,43,43,否
+frontend/user-web/src/app/entry.ts,修改,#203,业务功能实现,107,21,86,128,是
+frontend/user-web/src/app/problems.ts,修改,#205 / #203,业务功能实现,13,0,13,13,是
+frontend/user-web/src/app/router.ts,修改,#204,业务功能实现,6,0,6,6,否
+frontend/user-web/src/app/seller-view.ts,新增,#204,业务功能实现,56,0,56,56,是
+frontend/user-web/src/app/trade-timer.ts,新增,#204,业务功能实现,17,0,17,17,是
+frontend/user-web/src/views/auth/LoginView.vue,修改,#203,业务功能实现,5,3,2,8,是
+frontend/user-web/src/views/conversations/ConversationListPane.vue,修改,#204,业务功能实现,17,0,17,17,是
+frontend/user-web/src/views/me/MeOverviewView.vue,修改,#203,业务功能实现,4,0,4,4,是
+frontend/user-web/src/views/products/ProductDetailView.vue,修改,#205 / #204,业务功能实现,17,4,13,21,是
+frontend/user-web/src/views/sellers/SellerProfileView.vue,新增,#204,业务功能实现,290,0,290,290,是
+frontend/user-web/src/views/trades/TradeDetailView.vue,修改,#204,业务功能实现,33,13,20,46,是
