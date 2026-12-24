@@ -56,6 +56,7 @@ frontend/admin-web/src/views/useCaseAppeals.ts,修改,#202,接口与数据适配
 frontend/admin-web/src/views/useCaseDecision.ts,修改,#202,业务与分层混合,6,0,6,6,否
 frontend/user-web/src/api/account.ts,修改,#203,业务与分层混合,21,17,4,38,否
 frontend/user-web/src/api/entry-ticket.ts,新增,#203,业务功能实现,49,0,49,49,是
+frontend/user-web/src/api/http.ts,修改,#207,接口与数据适配,2,0,2,2,否
 frontend/user-web/src/api/sellers.ts,新增,#204,接口与数据适配,43,0,43,43,否
 frontend/user-web/src/app/entry.ts,修改,#203,业务功能实现,107,21,86,128,是
 frontend/user-web/src/app/problems.ts,修改,#205 / #203,业务功能实现,13,0,13,13,是
