@@ -286,6 +286,7 @@ export class MockApi {
   readonly unexpected: string[] = [];
   readonly offlineApiRequests: string[] = [];
   readonly entryToken = ENTRY_TOKEN;
+  readonly sessionToken = "session-csrf-token";
   readonly realtime = new MockRealtime();
 
   private readonly primarySession: MockSession = {
@@ -390,7 +391,7 @@ export class MockApi {
 
   private sessionHeaders(): Record<string, string> {
     return {
-      "Set-Cookie": `__Host-se_csrf=${ENTRY_TOKEN}; Path=/; Secure; SameSite=Lax`,
+      "Set-Cookie": `__Host-se_csrf=${this.sessionToken}; Path=/; Secure; SameSite=Lax`,
     };
   }
 

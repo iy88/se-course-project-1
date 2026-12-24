@@ -50,7 +50,7 @@ test.describe("seller profile", () => {
     await page.getByRole("button", { name: "发私聊：陈师兄" }).click();
     const request = await started;
     expect(request.postDataJSON()).toEqual({ target_account_id: "200" });
-    expect(request.headers()["x-csrf-token"]).toBe(api.entryToken);
+    expect(request.headers()["x-csrf-token"]).toBe(api.sessionToken);
     expect(request.headers()["idempotency-key"]).toMatch(UUID);
     await expect(page).toHaveURL(/\/conversations\/chat\/8002$/);
     await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
