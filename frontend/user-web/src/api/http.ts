@@ -130,6 +130,8 @@ export async function request<T>(
       url: `${path}${buildQuery(options.query)}`,
       data: options.body,
       headers,
+      // Axios would otherwise overwrite the entry token with a stale session cookie.
+      ...(options.csrfToken ? { withXSRFToken: false } : {}),
       signal: options.signal,
     });
     return response.data;

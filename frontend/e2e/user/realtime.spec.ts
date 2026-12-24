@@ -14,7 +14,7 @@ test.describe("realtime recovery", () => {
     expect(api.realtime.connections[connectionsBeforeDrop - 1]?.frames[0]).toMatchObject({
       type: "hello",
       protocol_version: 1,
-      csrf_token: api.entryToken,
+      csrf_token: api.sessionToken,
     });
 
     await api.realtime.disconnect(connectionsBeforeDrop - 1, 1011);

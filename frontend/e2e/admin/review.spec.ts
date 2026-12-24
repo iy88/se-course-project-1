@@ -65,7 +65,7 @@ test.describe("administration permissions and review", () => {
     await page.getByRole("button", { name: "提交审核结论" }).click();
     const decision = await decisionRequest;
 
-    expect(decision.headers()["x-csrf-token"]).toBe(api.entryToken);
+    expect(decision.headers()["x-csrf-token"]).toBe(api.sessionToken);
     expect(decision.headers()["idempotency-key"]).toMatch(UUID);
     expect(decision.postDataJSON()).toEqual({
       decision: "rejected",

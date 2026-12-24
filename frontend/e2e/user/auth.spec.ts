@@ -33,6 +33,27 @@ test.describe("user authentication", () => {
     await expect(page.getByRole("button", { name: "发起购买请求" })).toBeEnabled();
   });
 
+  test("uses the entry token when an expired session leaves its CSRF cookie", async ({
+    page,
+    api,
+  }) => {
+    api.signedIn = true;
+    await page.goto("/me");
+    await expect(page.getByRole("heading", { name: "林小满", exact: true })).toBeVisible();
+
+    api.signedIn = false;
+    await page.reload();
+    await expect(page).toHaveURL((url) => url.pathname === "/login");
+    await page.getByLabel("邮箱").fill("buyer@campus.test");
+    await page.getByLabel("密码", { exact: true }).fill("CampusPass123!");
+    const loginRequest = waitForPost(page, "/account/session");
+    await page.getByRole("button", { name: "登录", exact: true }).click();
+    const posted = await loginRequest;
+    expect(await posted.headerValue("cookie")).toContain(`__Host-se_csrf=${api.sessionToken}`);
+    expect(posted.headers()["x-csrf-token"]).toBe(api.entryToken);
+    await expect(page).toHaveURL(/\/me$/);
+  });
+
   test("reports invalid credentials without leaving the sign-in screen", async ({ page, api }) => {
     const entryContext = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/v1/account/entry-context",
